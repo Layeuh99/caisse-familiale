@@ -16,11 +16,13 @@ Le responsable ajoute une personne dans **Réglages > Gérer les comptes** avec 
 
 ## Règles de la caisse
 
+Seuls les petits-fils et petites-filles du grand-père cotisent. Ses fils et filles, ainsi que les enfants, figurent dans la liste sans rien devoir. La place de chacun se choisit dans **Membres > Classer les membres** ; une personne non classée compte comme cotisante.
+
 Un homme cotise 2 000 F et une femme 1 000 F par mois. Chaque cotisation est à payer au plus tard le 10 du mois ; après cette date, elle est comptée en retard, même si elle finit par être versée. Un versement reçu avant janvier 2027 compte pour janvier. Les montants et le jour limite se changent dans les réglages.
 
 ## Affichage
 
-La couleur de base est le bleu ; le responsable peut en choisir une autre dans les réglages. Chaque appareil suit son mode clair ou sombre, ou garde celui choisi dans les réglages. Un appui sur le portrait ouvre la date du prochain ziar.
+La couleur de base est le bleu ; le responsable peut en choisir une autre dans les réglages. Le bouton à côté des réglages passe du mode clair au mode sombre ; sans choix, l'application suit l'appareil. Un appui sur le portrait ouvre la date du prochain ziar.
 
 ## Reçus
 

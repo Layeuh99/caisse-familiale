@@ -6,7 +6,7 @@
 <meta name="robots" content="noindex">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Seutou Diaw">
 <meta name="theme-color" content="#3a6fd8">
-<script>try{const d=document.documentElement.dataset,l=localStorage,m=l.getItem("caisse.mode");d.c=l.getItem("caisse.couleur")||"bleu";if(m)d.theme=m}catch{}</script>
+<script>try{const d=document.documentElement.dataset,l=localStorage,m=l.getItem("caisse.ecran")||(matchMedia("(prefers-color-scheme:dark)").matches?"dark":"light");d.c=l.getItem("caisse.couleur")||"bleu";d.theme=m}catch{}</script>
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@600;700&family=Figtree:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="css/style.css">
@@ -15,7 +15,7 @@
 <div id="att" role="status" hidden><div class="logo"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><p id="attt"></p></div>
 <div class="porte" id="porte"><div class="ph"><div class="med"><img src="icons/portrait.png" alt="Portrait de notre grand-père"></div><h1>Seutou Daouda Diaw</h1><p>Unis dans la foi, pour perpétuer son héritage</p></div><div class="pf">
 <form id="fporte" novalidate><p id="pmsg">Ouverture…</p></form></div></div>
-<header><div class="w"><button data-a="dlg" data-x="ziar" id="bgp" aria-label="Notre grand-père et les journées de ziar"><img src="icons/portrait.png" alt="" width="44" height="44"></button><div class="ti"><small id="salut">Bonjour</small><h1><span id="nomc">Seutou Daouda Diaw</span><b id="hsolde" aria-hidden="true"></b></h1></div><span id="hmembres"></span><button data-a="dlg" data-x="reglages" id="bset" aria-label="Réglages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button></div></header>
+<header><div class="w"><button data-a="dlg" data-x="ziar" id="bgp" aria-label="Notre grand-père et les journées de ziar"><img src="icons/portrait.png" alt="" width="44" height="44"></button><div class="ti"><small id="salut">Bonjour</small><h1><span id="nomc">Seutou Daouda Diaw</span><b id="hsolde" aria-hidden="true"></b></h1></div><button data-a="ecran" id="bmode" aria-label="Changer le mode clair ou sombre"></button><button data-a="dlg" data-x="reglages" id="bset" aria-label="Réglages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button></div></header>
 <div id="hero"></div>
 <main class="w" id="app"><div class="empty"><h2>Ouverture de la caisse</h2><p id="attente">Chargement des données enregistrées.</p></div></main>
 <nav aria-label="Rubriques"><div class="pill" id="nav"></div><button id="bplus" data-a="plusmenu" aria-label="Ajouter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></nav>
