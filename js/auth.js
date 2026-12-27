@@ -15,6 +15,8 @@ const DOMAINE = "@membre.caisse-familiale-1cb20.firebaseapp.com";
 export function versMail(x) {
   x = x.trim().toLowerCase();
   if (x.includes("@")) return x;
+  // Un numéro s'écrit de plusieurs façons : 77 123 45 67, +221771234567.
+  if (/^\+?[\d\s.-]{9,20}$/.test(x)) x = x.replace(/\D/g, "").replace(/^(00)?221(?=\d{9}$)/, "");
   x = x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, ".");
   return /^[a-z0-9]([a-z0-9._-]{1,28})[a-z0-9]$/.test(x) && !x.includes("..") ? x + DOMAINE : "";
 }
