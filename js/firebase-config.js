@@ -4,12 +4,12 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/fireba
 import { initializeFirestore } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
 
 const firebaseConfig = {
-  apiKey: "A_REMPLIR",
-  authDomain: "A_REMPLIR",
-  projectId: "A_REMPLIR",
-  storageBucket: "A_REMPLIR",
-  messagingSenderId: "A_REMPLIR",
-  appId: "A_REMPLIR",
+  apiKey: "AIzaSyD1oKyEUew-z0_j16_A7Eh-FFQanNPUM0c",
+  authDomain: "caisse-familiale-1cb20.firebaseapp.com",
+  projectId: "caisse-familiale-1cb20",
+  storageBucket: "caisse-familiale-1cb20.firebasestorage.app",
+  messagingSenderId: "840258234625",
+  appId: "1:840258234625:web:9d9797a97d30e6d9ac5300",
 };
 
 export const configure = firebaseConfig.apiKey !== "A_REMPLIR";
