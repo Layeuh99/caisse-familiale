@@ -1,6 +1,6 @@
-# Caisse familiale
+# Seutou Daouda Diaw
 
-Application web pour gérer la caisse d'une famille : cotisations mensuelles, dépenses, autres entrées et bilan détaillé, à partir de janvier 2027. Elle s'installe sur l'écran d'accueil du téléphone.
+Application web pour gérer la caisse familiale Seutou Daouda Diaw, dédiée aux journées de ziar : cotisations mensuelles, dépenses, autres entrées et bilan détaillé, à partir de janvier 2027. Elle s'installe sur l'écran d'accueil du téléphone.
 
 En ligne : https://layeuh99.github.io/caisse-familiale/
 
@@ -17,6 +17,10 @@ Le responsable ajoute une personne dans **Réglages > Gérer les comptes** avec 
 ## Règles de la caisse
 
 Un homme cotise 2 000 F et une femme 1 000 F par mois. Chaque cotisation est à payer au plus tard le 10 du mois ; après cette date, elle est comptée en retard, même si elle finit par être versée. Un versement reçu avant janvier 2027 compte pour janvier. Les montants et le jour limite se changent dans les réglages.
+
+## Affichage
+
+La couleur de base est le bleu ; le responsable peut en choisir une autre dans les réglages. Chaque appareil suit son mode clair ou sombre, ou garde celui choisi dans les réglages. Un appui sur le portrait ouvre la date du prochain ziar.
 
 ## Reçus
 

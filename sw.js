@@ -1,7 +1,7 @@
 // Garde une copie de l'application pour qu'elle s'ouvre avec un réseau faible.
 // Le réseau passe toujours en premier. Les données Firebase ne sont pas en cache.
-const CACHE = "caisse-familiale-v6";
-const FICHIERS = ["./", "index.html", "css/style.css", "manifest.webmanifest", "icons/icon-192.png", ...["app", "auth", "base", "comptes", "recu", "vendor/jspdf.umd.min", "firebase-config"].map((f) => `js/${f}.js`)];
+const CACHE = "caisse-familiale-v7";
+const FICHIERS = ["./", "index.html", "css/style.css", "manifest.webmanifest", "icons/icon-192.png", "icons/portrait.png", ...["app", "auth", "base", "comptes", "recu", "vendor/jspdf.umd.min", "firebase-config"].map((f) => `js/${f}.js`)];
 self.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(FICHIERS.map((f) => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting())));
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((k) => Promise.all(k.filter((x) => x.startsWith("caisse-familiale-") && x !== CACHE).map((x) => caches.delete(x)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", (e) => {
