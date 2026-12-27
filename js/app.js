@@ -79,7 +79,9 @@ function telecharger(n,d){const a=document.createElement('a');a.href=URL.createO
 
 /* ---------- vues ---------- */
 const VUES=[['accueil','Accueil','<path d="M4 11l8-7 8 7v9H4z"/>'],['cotisations','Cotisations','<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M9 15l2 2 4-4"/>'],['depenses','Dépenses','<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>'],['stats','Bilan','<path d="M4 20h16M7 16v-5M12 16V6M17 16v-8"/>'],['membres','Membres','<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-4 3-6 6-6s6 2 6 6M16 5a3.5 3.5 0 010 6.500M18 14.500c2 .8 3 2.700 3 5.500"/>']];
-$('nav').innerHTML=VUES.map(v=>`<button data-a="vue" data-x="${v[0]}" id="n-${v[0]}"><svg viewBox="0 0 24 24" aria-hidden="true">${v[2]}</svg>${v[1]}</button>`).join('');
+const calme=matchMedia('(prefers-reduced-motion:reduce)').matches;
+$('nav').innerHTML=VUES.slice(0,4).map(v=>`<button data-a="vue" data-x="${v[0]}" id="n-${v[0]}"><svg viewBox="0 0 24 24" aria-hidden="true">${v[2]}</svg>${v[1]}</button>`).join('');
+$('hmembres').innerHTML=`<button data-a="vue" data-x="membres" id="n-membres"><svg viewBox="0 0 24 24" aria-hidden="true">${VUES[4][2]}</svg>Membres</button>`;
 const ed=h=>peut?h:'';
 const av=m=>`<span class="av ${m.cat==='F'?'F':'H'}" aria-hidden="true">${esc(String(m.nom||'?').trim().split(/\s+/).map(x=>x[0]).slice(0,2).join('').toUpperCase())}</span>`;
 const tag=e=>`<span class="tag ${e}">${ETAT[e]}</span>`;
@@ -87,28 +89,33 @@ const bar=(a,b,c='--cot')=>`<div class="bar"><i style="width:${b?Math.min(100,a/
 const chips=(a,l,s)=>`<div class="chips">${l.map(([k,t])=>`<button data-a="${a}" data-x="${esc(k)}" id="ch-${a}-${esc(k)}" aria-pressed="${k==s}">${esc(t)}</button>`).join('')}</div>`;
 const listeMois=l=>{if(!l.length)return'';const o=[];for(const i of l){const y=Math.floor(i/12);const g=o.find(x=>x.y===y);g?g.m.push(M[i%12]):o.push({y,m:[M[i%12]]})}return o.map(g=>g.m.join(', ')+' '+g.y).join(' ; ')};
 
-function mouvement(o){ // cotisation ou opération
+function mouvement(o,gl){ // cotisation ou opération
   const c=!!o.membre&&!!o.mois,m=c&&X.mb[o.membre];
   const t=c?(m?m.nom:'Ancien membre'):o.libelle,s=c?1:o.sens==='entree'?1:o.sens==='sortie'?-1:0;
   const d=c?'Cotisation de '+ml(mi(o.mois)):o.sens==='transfert'?`Transfert ${o.mode} vers ${o.vers}`:o.categorie||'';
-  return`<div class="li"><button class="t" data-a="dlg" data-x="${c?'cot':'op'}:${esc(o.id)}"><b style="${o.annule?'text-decoration:line-through':''}">${esc(t)}</b><span class="mu sm">${esc([fd(o.date),d,o.sens==='transfert'?'':o.mode,o.beneficiaire,o.parNom&&'par '+o.parNom].filter(Boolean).join(' · '))}</span></button><b class="nw">${s<0?'−':s?'+':''}${fm(+o.montant||0)}</b></div>`}
+  const li=`<div class="li"><span class="pic ${s>0?'e':s<0?'d':''}" aria-hidden="true"><svg viewBox="0 0 24 24">${s>0?'<path d="M12 5v13M6 12l6 6 6-6"/>':s<0?'<path d="M12 19V6M6 12l6-6 6 6"/>':'<path d="M4 9h14l-4-4M20 15H6l4 4"/>'}</svg></span><button class="t" data-a="dlg" data-x="${c?'cot':'op'}:${esc(o.id)}"><b style="${o.annule?'text-decoration:line-through':''}">${esc(t)}</b><span class="mu sm">${esc([fd(o.date),d,o.sens==='transfert'?'':o.mode,o.beneficiaire,o.parNom&&'par '+o.parNom].filter(Boolean).join(' · '))}</span></button><b class="nw">${s<0?'−':s?'+':''}${fm(+o.montant||0)}</b></div>`;
+  if(!gl||!peut||o.annule)return li;
+  return`<div class="gl" tabindex="-1">${li}<div class="ga"><button class="gm" tabindex="-1" data-a="dlg" data-x="${c?'cot':'op'}:${esc(o.id)}">Modifier</button><button class="gx" tabindex="-1" data-a="annuler" data-x="${c?'cotisations':'operations'}:${esc(o.id)}">Annuler</button></div></div>`}
 
 const V={
 accueil(){
   const c=Math.max(cur(),DEB),s=moisStat(c),l=actifs(c),a=st.a;
   const tot=S(X.cot,x=>x.montant),ent=S(X.ops.filter(o=>o.sens==='entree'),o=>o.montant),dep=S(X.ops.filter(o=>o.sens==='sortie'),o=>o.montant);
-  $('hero').innerHTML=`<div class="hero"><div class="w"><p>Solde de la caisse</p><p class="big" id="solde">${fm(solde())}</p>
+  const rond=(x,t,d,act='dlg')=>`<button data-a="${act}" data-x="${x}"><span><svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg></span>${t}</button>`,delta=flux(cur()),dm=delta.cot+delta.ent-delta.dep;
+  $('hero').innerHTML=`<div class="hero"><div class="w"><div class="hc"><p>Solde de la caisse</p><p class="big" id="solde">${fm(vuSolde)}</p>
+  <p class="pil">${dm?(dm>0?'+':'−')+fm(Math.abs(dm))+' en ':'Aucun mouvement en '}${M[cur()%12]}</p></div>
+  <div class="ronds">${ed(rond('payer','Encaisser','<path d="M12 4v13M6 11l6 6 6-6M5 21h14"/>')+rond('op:sortie','Dépense','<path d="M12 20V7M6 13l6-6 6 6M5 3h14"/>'))}${rond('recap:'+c,'Message','<path d="M4 5h16v11H10l-5 4v-4H4z"/>')}${rond('stats','Bilan','<path d="M4 20h16M7 16v-5M12 16V6M17 16v-8"/>','vue')}</div>
   <div class="k"><span>Cotisations <b class="nw">${fm(tot)}</b></span>${ent?`<span>Autres entrées <b class="nw">${fm(ent)}</b></span>`:''}<span>Dépenses <b class="nw">${fm(dep)}</b></span></div>
   <p style="margin-bottom:8px;font-weight:600">Carnet ${a}</p><div class="carnet">${MC.map((n,k)=>{const i=a*12+k,x=moisStat(i),p=x.du?Math.floor(x.util/x.du*100):0;return`<button class="${i===cur()?'cur':''}" data-a="allermois" data-x="${i}" aria-label="${ml(i)}, ${p} % encaissé"><i style="height:${p}%"></i><span>${n}</span><span>${x.du?p+'%':'–'}</span></button>`}).join('')}</div></div></div>`;
+  compter();
   if(!D.membres.length)return vide();
   const ret=tri(D.membres).map(m=>({m,r:retards(m)})).filter(x=>x.r.length).sort((x,y)=>doit(y.m)-doit(x.m));
   const cat=(k,n)=>{const q=l.filter(m=>m.cat===k),y=moisStat(c,q);return`<div class="hb"><b>${n}</b><span>${y.ok} sur ${y.n}, ${fm(y.ver)}</span>${bar(y.util,y.du,k==='H'?'--h':'--f')}</div>`};
   const der=[...X.cot,...X.ops].sort((x,y)=>String(y.cree).localeCompare(String(x.cree))).slice(0,6);
-  return`<section><div class="row sp"><h2>${cap(ml(c))}</h2><button class="btn2" data-a="dlg" data-x="recap:${c}">Message pour la famille</button></div>
-  <p style="margin:12px 0 16px"><b style="font-size:22px">${fm(s.ver)}</b> sur ${fm(s.du)} attendus. ${s.du-s.util?'Il reste '+fm(s.du-s.util)+' à recevoir.':s.du?'Le mois est complet.':''}</p>${cat('H','Hommes')}${cat('F','Femmes')}
-  ${ed(`<div class="row"><button class="btn" data-a="dlg" data-x="payer">Encaisser</button><button class="btn2" data-a="dlg" data-x="op:sortie">Ajouter une dépense</button></div>`)}</section>
+  return`<section><h2>${cap(ml(c))}</h2>
+  <p style="margin:12px 0 16px"><b style="font-size:22px">${fm(s.ver)}</b> sur ${fm(s.du)} attendus. ${s.du-s.util?'Il reste '+fm(s.du-s.util)+' à recevoir.':s.du?'Le mois est complet.':''}</p>${cat('H','Hommes')}${cat('F','Femmes')}</section>
   <div class="pair"><section><h2>Retards</h2>${ret.length?`<p class="mu">${pl(ret.length,'membre')}, ${fm(S(ret,x=>doit(x.m)))} au total</p>`+ret.slice(0,8).map(({m,r})=>`<div class="li">${av(m)}<button class="t" data-a="dlg" data-x="membre:${esc(m.id)}"><b>${esc(m.nom)}</b><span class="mu sm">${esc(listeMois(r))}</span></button><b class="nw">${fm(doit(m))}</b></div>`).join('')+(ret.length>8?`<button class="lnk" data-a="vue" data-x="stats">Voir tous les retards dans le bilan</button>`:''):'<p class="mu">Aucune cotisation en retard.</p>'}</section>
-  <section><h2>Derniers mouvements</h2>${der.map(mouvement).join('')||'<p class="mu">Rien d’enregistré pour l’instant.</p>'}</section></div>`},
+  <section><div class="row sp"><h2>Derniers mouvements</h2><button class="lnk" data-a="toutvoir">Tout voir</button></div>${der.map(x=>mouvement(x)).join('')||'<p class="mu">Rien d’enregistré pour l’instant.</p>'}</section></div>`},
 
 cotisations(){
   if(!D.membres.length)return vide();
@@ -131,8 +138,8 @@ depenses(){
   ${ed(`<div class="row" style="margin:14px 0"><button class="btn" data-a="dlg" data-x="op:sortie">Ajouter une dépense</button><button class="btn2" data-a="dlg" data-x="op:entree">Autre entrée</button><button class="btn2" data-a="dlg" data-x="op:transfert">Transfert</button></div>`)}
   <input id="qo" type="search" placeholder="Motif, catégorie, bénéficiaire" aria-label="Rechercher un mouvement" value="${esc(st.qo)}" style="margin:0 0 10px">
   ${chips('filtreo',[['sortie','Dépenses'],['entree','Autres entrées'],['cot','Cotisations'],['tout','Tout'],['annule','Annulés']],st.fo)}</section>
-  <section>${vus.map(o=>{const m=String(o.date).slice(0,7);let h='';if(m!==k){k=m;const g=l.filter(x=>String(x.date).slice(0,7)===m),t=S(g,x=>x.membre&&x.mois?x.montant:signe(x));h=`<div class="row sp" style="padding-top:20px"><h3>${/^\d{4}-\d\d$/.test(m)?cap(ml(mi(m))):'Sans date'}</h3><b class="mu">${st.fo==='annule'?'':(t<0?'−':'+')+fm(Math.abs(t))}</b></div>`}return h+mouvement(o)}).join('')||`<div class="empty"><h3>${st.qo?'Aucun résultat':'Rien ici pour le moment'}</h3>${st.fo==='sortie'&&!st.qo?'<p>Chaque dépense garde son motif, sa catégorie, sa date, le bénéficiaire et le moyen de paiement.</p>':''}</div>`}
-  ${l.length>vus.length?`<button class="btn2" data-a="plus" style="margin-top:14px">Afficher la suite (${l.length-vus.length})</button>`:''}</section>`},
+  <section>${vus.map(o=>{const m=String(o.date).slice(0,7);let h='';if(m!==k){k=m;const g=l.filter(x=>String(x.date).slice(0,7)===m),t=S(g,x=>x.membre&&x.mois?x.montant:signe(x));h=`<div class="row sp" style="padding-top:20px"><h3>${/^\d{4}-\d\d$/.test(m)?cap(ml(mi(m))):'Sans date'}</h3><b class="mu">${st.fo==='annule'?'':(t<0?'−':'+')+fm(Math.abs(t))}</b></div>`}return h+mouvement(o,1)}).join('')||`<div class="empty"><h3>${st.qo?'Aucun résultat':'Rien ici pour le moment'}</h3>${st.fo==='sortie'&&!st.qo?'<p>Chaque dépense garde son motif, sa catégorie, sa date, le bénéficiaire et le moyen de paiement.</p>':''}</div>`}
+  ${peut&&vus.length&&st.fo!=='annule'?'<p class="mu sm" style="margin-top:12px">Glissez une ligne vers la gauche pour la modifier ou l’annuler, ou touchez-la pour voir le détail.</p>':''}${l.length>vus.length?`<button class="btn2" data-a="plus" style="margin-top:14px">Afficher la suite (${l.length-vus.length})</button>`:''}</section>`},
 
 stats(){return D.membres.length||X.ops.length?bilan():vide()},
 
@@ -193,7 +200,7 @@ function bilan(){
   <div class="cols">${b.lm.map((x,k)=>`<button data-a="sel2" data-x="${k}" id="s2-${k}" aria-pressed="${k===st.sel2}" aria-label="${ml(x.i)}"><i style="background:var(--ent);height:${(x.cot+x.ent)/mx2*100}%"></i><i style="background:var(--dep);height:${x.dep/mx2*100}%"></i></button>`).join('')}</div><div class="ax">${MC.map(x=>`<span>${x[0]}</span>`).join('')}</div><p class="cap" id="cap2">${cap2()}</p></section>
   <section><h2>Évolution du solde</h2><svg class="ch" id="ch" role="img" aria-label="Solde à la fin de chaque mois"></svg><p class="cap" id="cap3"></p></section>
   <div class="pair"><section><h2>Dépenses par catégorie</h2>${b.cats.map(x=>`<div class="hb"><b>${esc(x.k)}</b><span>${fm(x.t)}, ${pc(x.t,b.totDep)}</span>${bar(x.t,b.cats[0].t,'--dep')}<span class="mu sm" style="grid-column:1/-1">${pl(x.n,'dépense')}, ${fm(x.t/x.n)} en moyenne</span></div>`).join('')||'<p class="mu">Aucune dépense en '+a+'.</p>'}</section>
-  <section><h2>Plus grosses dépenses</h2>${[...b.dep].sort((x,y)=>y.montant-x.montant).slice(0,5).map(mouvement).join('')||'<p class="mu">Aucune dépense en '+a+'.</p>'}${b.benef.length?`<h3 style="margin:22px 0 8px">Par bénéficiaire</h3>${b.benef.slice(0,6).map(x=>`<div class="row sp" style="padding:5px 0"><span>${esc(x.k)}</span><b>${fm(x.t)}</b></div>`).join('')}`:''}</section></div>
+  <section><h2>Plus grosses dépenses</h2>${[...b.dep].sort((x,y)=>y.montant-x.montant).slice(0,5).map(x=>mouvement(x)).join('')||'<p class="mu">Aucune dépense en '+a+'.</p>'}${b.benef.length?`<h3 style="margin:22px 0 8px">Par bénéficiaire</h3>${b.benef.slice(0,6).map(x=>`<div class="row sp" style="padding:5px 0"><span>${esc(x.k)}</span><b>${fm(x.t)}</b></div>`).join('')}`:''}</section></div>
   <section><h2>Moyens de paiement des cotisations</h2>${b.modes.map(x=>`<div class="hb"><b>${esc(x.k)}</b><span>${fm(x.t)}, ${pc(x.t,S(b.modes,y=>y.t))}</span>${bar(x.t,b.modes[0].t)}</div>`).join('')||'<p class="mu">Aucun versement daté de '+a+'.</p>'}</section>
   <section><h2>Qui a encaissé</h2><p class="mu" style="margin-bottom:12px">Cotisations reçues en ${a}, selon la personne qui les a enregistrées.</p>${qui.map(x=>`<div class="hb"><b>${esc(x.k)}</b><span>${fm(x.t)}</span>${bar(x.t,qui[0].t,'--ent')}<span class="mu sm" style="grid-column:1/-1">${pl(x.n,'versement')}</span></div>`).join('')||'<p class="mu">Aucun versement daté de '+a+'.</p>'}</section>
   <section><h2>Tableau de l’année</h2><p class="leg"><span>✓ payé</span><span>½ partiel</span><span>! en retard</span><span>· à payer</span><span>– non dû</span></p><div class="scroll"><table class="gr"><thead><tr><th>Membre</th>${MC.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${tri(D.membres).filter(m=>b.lm.some(x=>du(m,x.i)||verse(m,x.i))).map(m=>`<tr><td>${esc(m.nom)}</td>${b.lm.map(x=>{const e=etat(m,x.i);return`<td><span class="c-${e}" title="${ml(x.i)} : ${ETAT[e]}">${SIG[e]}</span></td>`}).join('')}</tr>`).join('')}</tbody></table></div></section>
@@ -250,7 +257,7 @@ membre(id){const m=X.mb[id];if(!m)return null;const a=st.a,r=retards(m),l=D.coti
   <div class="cal">${M.map((n,k)=>{const i=a*12+k,e=etat(m,i);return`<button class="c-${e}" data-a="dlg" data-x="case:${esc(id)}:${i}">${cap(n)}<small>${e==='partiel'?fn(verse(m,i))+' / '+fn(du(m,i)):ETAT[e]}</small></button>`}).join('')}</div>
   <h3>Versements</h3><div>${l.slice(0,60).map(c=>mouvement(c)).join('').replaceAll(`<b style="">${esc(m.nom)}</b>`,'')||'<p class="mu">Aucun versement.</p>'}</div>`}},
 case(id,i){const m=X.mb[id];i=+i;if(!m)return null;const e=etat(m,i),ex=(m.exempt||[]).includes(ms(i)),l=X.par[id+'|'+i]||[];
-  return{v:1,h:tete(cap(ml(i)))+`<p>${esc(m.nom)} : ${ETAT[e].toLowerCase()}${du(m,i)?`, ${fm(verse(m,i))} versés sur ${fm(du(m,i))}`:''}${ex?' (dispensé)':''}.</p>${l.map(mouvement).join('')}
+  return{v:1,h:tete(cap(ml(i)))+`<p>${esc(m.nom)} : ${ETAT[e].toLowerCase()}${du(m,i)?`, ${fm(verse(m,i))} versés sur ${fm(du(m,i))}`:''}${ex?' (dispensé)':''}.</p>${l.map(x=>mouvement(x)).join('')}
   ${ed(`<div class="row">${reste(m,i)?`<button class="btn" data-a="dlg" data-x="payer:${esc(id)}:${i}">Encaisser</button>`:''}${ex||(du(m,i)&&!verse(m,i))?`<button class="btn2" data-a="exempt" data-x="${esc(id)}:${i}">${ex?'Annuler la dispense':'Dispenser de ce mois'}</button>`:''}</div>`)}<button class="lnk" data-a="dlg" data-x="membre:${esc(id)}">Retour à la fiche</button>`}},
 payer(id,i){if(!D.membres.length)return W.fiche();const c=Math.max(cur(),DEB),lm=tri(D.membres),m0=X.mb[id]||null,maj=m=>{if(!m)return;const k=i?+i:premierDu(m);if(k!=null){if(!$('f-mois').querySelector(`[value="${ms(k)}"]`))$('f-mois').add(new Option(cap(ml(k)),ms(k)));$('f-mois').value=ms(k);$('f-montant').value=fn(reste(m,k))}};
   const plan=()=>{const m=X.mb[val('membre')],s=num(val('montant'));return m&&s?repartir(m,mi(val('mois')),s):null};
@@ -296,6 +303,7 @@ compte(id){const c=comptes.find(x=>x.id===id);if(!c)return null;const site=locat
 monnom(){return{h:tete('Mon nom')+`<p class="mu sm">Il apparaît à côté de ce que vous enregistrez.</p><label>Nom<input id="f-nom" value="${esc(moi.nom)}"></label>${E()}<button class="btn">Enregistrer</button>`,async ok(){if(!val('nom'))return erreur('Indiquez votre nom.');try{await modifierCompte(moi.uid,{nom:val('nom')});toast('Nom modifié');return true}catch(e){return erreur(raison(e))}}}},
 mdp(){return{h:tete('Changer le mot de passe')+`<input type="text" autocomplete="username" value="${esc(moi.email)}" hidden><label>Mot de passe actuel<input id="f-actuel" type="password" autocomplete="current-password"></label><label>Nouveau mot de passe<input id="f-nouv" type="password" autocomplete="new-password"></label><label>Encore une fois<input id="f-enc" type="password" autocomplete="new-password"></label>${E()}<button class="btn">Changer</button>`,
   async ok(){const n=$('f-nouv').value;if(n.length<8)return erreur('Choisissez au moins 8 caractères.');if(n!==$('f-enc').value)return erreur('Les deux nouveaux mots de passe sont différents.');try{await changerMotDePasse($('f-actuel').value,n);toast('Mot de passe changé');return true}catch(e){return erreur(/credential|wrong/.test(e?.code)?'Le mot de passe actuel est incorrect.':raison(e))}}}},
+ajouter(){const l=(x,t,d,p)=>`<button class="choix" data-a="dlg" data-x="${x}"><span class="pic ${p}"><svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg></span><span><b>${t[0]}</b><br><span class="mu sm">${t[1]}</span></span></button>`;return{v:1,h:tete('Ajouter')+l('payer',['Une cotisation','Un ou plusieurs mois'],'<path d="M12 5v13M6 12l6 6 6-6"/>','e')+l('op:sortie',['Une dépense','Motif, catégorie, bénéficiaire'],'<path d="M12 19V6M6 12l6-6 6 6"/>','d')+l('op:entree',['Une autre entrée','Don, solde de départ, remboursement'],'<path d="M12 5v14M5 12h14"/>','e')+l('op:transfert',['Un transfert','Par exemple Wave vers espèces'],'<path d="M4 9h14l-4-4M20 15H6l4 4"/>','')+l('fiche',['Un membre','Homme ou femme'],VUES[4][2],'')}},
 confirmer(t,x,b,act,arg){return{v:1,h:tete(t)+`<p>${esc(x)}</p><div class="row"><button class="btn" data-a="${act}" data-x="${esc(arg)}">${esc(b)}</button><button class="btn2" data-a="fermer">Garder</button></div>`}}
 };
 const payer=()=>{const g=D.reglages,l=[g.wave&&`Wave : ${g.wave}`,g.om&&`Orange Money : ${g.om}`].filter(Boolean);return l.length?`\n\nPour payer :\n${l.join('\n')}${g.titulaire?`\nau nom de ${g.titulaire}`:''}\nEnvoie ensuite la référence ou la capture du paiement.`:''};
@@ -313,7 +321,8 @@ $('dlg').addEventListener('submit',async e=>{e.preventDefault();const b=e.target
 /* ---------- actions ---------- */
 const csvl=l=>'\ufeff'+l.map(r=>r.map(c=>{let s=String(c??'');if(typeof c!=='number'&&/^[=+\-@\t]/.test(s))s="'"+s;return/[;"\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}).join(';')).join('\r\n');
 const A={
-vue(x){st.v=x;st.plus=60;rendre();scrollTo(0,0);history.replaceState(null,'',location.pathname+'#'+x)},
+plusmenu(){ouvrir('ajouter')},toutvoir(){st.fo='tout';A.vue('depenses')},
+vue(x){st.v=x;st.plus=60;rendre();scrollTo(0,0);entree();history.replaceState(null,'',location.pathname+'#'+x)},
 allermois(x){st.m=+x;A.vue('cotisations')},
 mois(x){st.m=Math.max(DEB,st.m+ +x);rendre()},
 filtre(x){st.f=x;rendre()},filtreo(x){st.fo=x;st.plus=60;rendre()},plus(){st.plus+=100;rendre()},
@@ -349,10 +358,32 @@ $('dlg').addEventListener('change',async e=>{if(e.target.id!=='fic')return;try{c
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b){A[b.dataset.a]?.(b.dataset.x)}});
 $('app').addEventListener('input',e=>{if(e.target.id==='q'){st.q=e.target.value;rendre()}if(e.target.id==='qo'){st.qo=e.target.value;st.plus=60;rendre()}});
 
+/* ---------- animations ---------- */
+/* le solde défile de la valeur affichée vers la nouvelle */
+let vuSolde=0,anim=0;
+function compter(){const but=solde();cancelAnimationFrame(anim);if($('hsolde'))$('hsolde').textContent=fm(but);
+  if(calme||vuSolde===but||!couvert()&&document.hidden){vuSolde=but;if($('solde'))$('solde').textContent=fm(but);return}
+  const de=vuSolde,t0=performance.now();const pas=t=>{if(couvert()){anim=requestAnimationFrame(u=>{compter()});return}const p=Math.max(0,Math.min(1,(t-t0)/900));vuSolde=p<1?Math.round(de+(but-de)*(1-(1-p)**4)):but;if($('solde'))$('solde').textContent=fm(vuSolde);if(p<1)anim=requestAnimationFrame(pas)};anim=requestAnimationFrame(pas)}
+const couvert=()=>!!$('ouv')||!$('att').hidden;
+let te;function entree(){const a=$('app');a.classList.remove('entre');void a.offsetWidth;a.classList.add('entre');clearTimeout(te);te=setTimeout(()=>a.classList.remove('entre'),900)}
+/* écran d'ouverture : il attend que la page soit prête, 6 secondes au plus */
+let ouvMin=false,ouvPret=false;
+function finOuv(force){const o=$('ouv');if(!o||o.classList.contains('fin')||!(force||ouvMin&&ouvPret))return;o.classList.add('fin');setTimeout(()=>{o.remove();if(!document.body.classList.contains('ferme')){entree()}},calme?0:480)}
+const pretAVoir=()=>{ouvPret=true;finOuv()};
+{let deja=false;try{deja=sessionStorage.getItem('caisse.ouv');sessionStorage.setItem('caisse.ouv','1')}catch{}
+if(calme||deja){ouvMin=true;$('ouv').classList.add('court')}else setTimeout(()=>{ouvMin=true;finOuv()},1900);
+setTimeout(()=>finOuv(true),6000);$('ouv').onclick=()=>finOuv(true)}
+/* attente pendant la connexion */
+function attendre(t){$('att').hidden=false;$('att').className='';$('attt').textContent=t}
+function cacher(){const e=$('att');if(e.hidden)return;e.className='fin';setTimeout(()=>{e.hidden=true;if(!document.body.classList.contains('ferme'))entree()},calme?0:350)}
+function bienvenue(){if($('att').hidden)return;const n=moi&&!moi.email.startsWith(moi.nom)?', '+moi.nom.split(' ')[0]:'';$('att').className='ok';$('attt').textContent='Bienvenue'+n;setTimeout(cacher,calme?300:1000)}
+/* le solde reste visible en haut quand on descend */
+addEventListener('scroll',()=>document.body.classList.toggle('bas',st.v==='accueil'&&scrollY>150),{passive:true});
+
 /* ---------- rendu ---------- */
 function rendre(){
   if(!fini)return;indexer();
-  $('nomc').textContent=nomC();for(const v of VUES)$('n-'+v[0]).toggleAttribute('aria-current',0),v[0]===st.v?$('n-'+v[0]).setAttribute('aria-current','page'):$('n-'+v[0]).removeAttribute('aria-current');
+  $('nomc').textContent=nomC();document.body.classList.toggle('lit',!peut);document.body.classList.toggle('bas',st.v==='accueil'&&scrollY>150);for(const v of VUES)$('n-'+v[0]).toggleAttribute('aria-current',0),v[0]===st.v?$('n-'+v[0]).setAttribute('aria-current','page'):$('n-'+v[0]).removeAttribute('aria-current');
   const f=document.activeElement,id=f?.id,p=f?.selectionStart,sc=[...document.querySelectorAll('#app .chips,#app .scroll')].map(x=>x.scrollLeft);
   if(st.v!=='accueil')$('hero').innerHTML='';
   $('app').innerHTML=(panne?`<p class="err" style="margin-bottom:20px">${panne}</p>`:'')+V[st.v]();
@@ -363,30 +394,31 @@ function rendre(){
 let att=0;const bientot=()=>{if(!att){att=1;queueMicrotask(()=>{att=0;rendre()})}};
 
 /* ---------- connexion ---------- */
-const pmsg=t=>$('fporte').innerHTML=`<p>${t}</p>`;
+const pmsg=t=>{$('fporte').innerHTML=`<p>${t}</p>`;if(!configure)pretAVoir()};
 const mail0=()=>pref('mail')||'';
 function porte(mode='entrer',info=''){
-  document.body.classList.add('ferme');
-  const T={entrer:['Se connecter','Se connecter'],oubli:['Choisir un mot de passe','Recevoir le lien par mail'],installer:['Compte du responsable','Créer mon compte']}[mode];
+  document.body.classList.add('ferme');pretAVoir();cacher();
+  const T={entrer:['Bon retour','Se connecter'],oubli:['Choisir un mot de passe','Recevoir le lien par mail'],installer:['Compte du responsable','Créer mon compte']}[mode];
   $('fporte').dataset.mode=mode;
-  $('fporte').innerHTML=`<h2>${T[0]}</h2>${info?`<p class="note" id="pinfo">${esc(info)}</p>`:''}${mode==='oubli'?'<p class="mu sm">Première connexion ou mot de passe oublié : un lien valable une heure arrive par mail.</p>':mode==='installer'?'<p class="mu sm">Réservé au propriétaire de la caisse. Un lien pour choisir le mot de passe arrive par mail.</p>':''}
-  <label>Adresse mail<input id="p-mail" type="email" autocomplete="username" autocapitalize="none" value="${esc(mail0())}"></label>${mode==='entrer'?'<label class="mdp">Mot de passe<input id="p-mdp" type="password" autocomplete="current-password"><button type="button" id="p-voir">Afficher</button></label>':''}<div class="err" id="perr" hidden></div><button class="btn">${T[1]}</button><button type="button" class="lnk" id="p-autre">${mode==='entrer'?'Première connexion ou mot de passe oublié':'Retour à la connexion'}</button>`;
+  $('fporte').innerHTML=`<h2>${T[0]}</h2>${info?`<p class="note" id="pinfo">${esc(info)}</p>`:''}${mode==='oubli'?'<p class="mu sm">Première connexion ou mot de passe oublié : un lien valable une heure arrive par mail.</p>':mode==='installer'?'<p class="mu sm">Réservé au propriétaire de la caisse. Un lien pour choisir le mot de passe arrive par mail.</p>':''}${mode==='entrer'&&!info?'<p class="mu">Connectez-vous pour ouvrir la caisse de la famille.</p>':''}
+  <label class="ch-i">Adresse mail<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 8l8 6 8-6"/></svg><i class="okm" id="p-ok" hidden>✓</i><input id="p-mail" type="email" autocomplete="username" autocapitalize="none" value="${esc(mail0())}"></label>${mode==='entrer'?'<label class="mdp ch-i">Mot de passe<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="10" rx="3"/><path d="M8 10V8a4 4 0 018 0v2"/></svg><input id="p-mdp" type="password" autocomplete="current-password"><button type="button" id="p-voir">Afficher</button></label>':''}<div class="err" id="perr" hidden></div><button class="btn">${T[1]}</button><button type="button" class="lnk" id="p-autre">${mode==='entrer'?'Première connexion ou mot de passe oublié':'Retour à la connexion'}</button>`;
+  const vm=()=>$('p-ok').hidden=!/^\S+@\S+\.\S+$/.test($('p-mail').value.trim());$('p-mail').oninput=vm;vm();
   $('p-autre').onclick=()=>porte(mode==='entrer'?'oubli':'entrer');
   if($('p-voir'))$('p-voir').onclick=()=>{const c=$('p-mdp').type==='password';$('p-mdp').type=c?'text':'password';$('p-voir').textContent=c?'Masquer':'Afficher'};
 }
 const perr=t=>{$('perr').textContent=t;$('perr').hidden=false};
 $('fporte').addEventListener('submit',async e=>{e.preventDefault();const b=e.target.querySelector('.btn'),mode=e.target.dataset.mode,m=$('p-mail').value.trim().toLowerCase();if(!m)return perr('Saisissez votre adresse mail.');b.disabled=true;$('perr').hidden=true;pref('mail',m);
   try{
-    if(mode==='entrer')await connecter(m,$('p-mdp').value);
+    if(mode==='entrer'){attendre('Connexion en cours');await connecter(m,$('p-mdp').value)}
     else{if(mode==='installer')await creerCompte(m).catch(x=>{if(x?.code!=='auth/email-already-in-use')throw x});await envoyerLien(m);porte('entrer',`Si ${m} a un accès, un mail vient de partir. Ouvrez son lien, choisissez votre mot de passe, puis connectez-vous ici. Regardez aussi dans les indésirables.`)}
-  }catch(x){perr(raison(x))}finally{b.disabled=false}});
+  }catch(x){cacher();perr(raison(x))}finally{b.disabled=false}});
 
 /* ---------- données de la session ---------- */
 let arrets=[],arretC=null,uid=null;
-function vider(){arrets.forEach(f=>f());arrets=[];arretC?.();arretC=null;moi=null;uid=null;peut=false;fini=false;panne='';comptes=[];tousComptes=[];for(const k in charge)delete charge[k];D.membres=[];D.cotisations=[];D.operations=[];D.reglages={};fermer();$('app').innerHTML='<p class="mu">Chargement de la caisse.</p>';$('hero').innerHTML=''}
+function vider(){arrets.forEach(f=>f());arrets=[];arretC?.();arretC=null;moi=null;uid=null;peut=false;fini=false;panne='';comptes=[];tousComptes=[];for(const k in charge)delete charge[k];D.membres=[];D.cotisations=[];D.operations=[];D.reglages={};fermer();vuSolde=0;$('app').innerHTML='<div class="sk" aria-label="Chargement">'+'<i></i>'.repeat(7)+'</div>';$('hero').innerHTML=''}
 function charger(){
-  const pret=k=>{charge[k]=1;if(!fini&&['membres','cotisations','operations','reglages'].every(c=>charge[c])){fini=true;rendre()}else bientot()};
-  const ko=e=>{if(!uid)return;panne=e?.code==='permission-denied'?'Votre accès a changé. Rechargez la page.':'Une partie des données est inaccessible. Rechargez la page pour réessayer.';if(fini)rendre();else $('app').innerHTML=`<p class="err">${panne}</p>`};
+  const pret=k=>{charge[k]=1;if(!fini&&['membres','cotisations','operations','reglages'].every(c=>charge[c])){fini=true;rendre();pretAVoir();bienvenue()}else bientot()};
+  const ko=e=>{if(!uid)return;panne=e?.code==='permission-denied'?'Votre accès a changé. Rechargez la page.':'Une partie des données est inaccessible. Rechargez la page pour réessayer.';if(fini)rendre();else $('app').innerHTML=`<p class="err">${panne}</p>`;pretAVoir();cacher()};
   for(const c of['membres','cotisations','operations'])arrets.push(suivreCollection(c,l=>{D[c]=l;pret(c)},ko));
   arrets.push(suivreDoc('reglages/general',d=>{D.reglages=d||{};pret('reglages')},ko));
 }
@@ -402,7 +434,7 @@ function entrer(user){
     const premier=!moi;moi={...f,uid};peut=['responsable','gestionnaire'].includes(f.role);
     if(chef()&&!arretC)arretC=suivreComptes((l,t)=>{comptes=l;tousComptes=t;if(ouvert&&/^comptes?(:|$)/.test(ouvert.x)&&ouvert.w.v)ouvrir(ouvert.x)},()=>{});
     if(premier){document.body.classList.remove('ferme');noterConnexion(uid).catch(()=>{});charger()}else bientot();
-  },()=>{if(uid)pmsg('Connexion impossible pour le moment. Vérifiez le réseau, puis rechargez la page.')}));
+  },()=>{if(!uid)return;pretAVoir();cacher();pmsg('Connexion impossible pour le moment. Vérifiez le réseau, puis rechargez la page.')}));
 }
 addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(V[h]&&h!==st.v){st.v=h;rendre()}});
 {const h=location.hash.slice(1);if(V[h])st.v=h}
