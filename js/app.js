@@ -36,7 +36,9 @@ const pref=(k,v)=>{try{if(v===undefined)return localStorage.getItem('caisse.'+k)
 /* ---------- données ---------- */
 const D={membres:[],cotisations:[],operations:[],reglages:{}};
 const charge={};let sgn=null; // signature du responsable, jamais dans le dépôt
-let moi=null,comptes=[],tousComptes=[],peut=false,fini=false,panne='';const chef=()=>moi?.role==='responsable';
+let moi=null,comptes=[],tousComptes=[],peut=false,fini=false,panne='';/* nom actuel de la personne qui a enregistré, sinon celui noté ce jour-là */
+const nomPar=x=>tousComptes.find(c=>c.id===x.par)?.nom||(moi&&x.par===uid?moi.nom:'')||x.parNom||'';
+const chef=()=>moi?.role==='responsable';
 const st={v:'accueil',m:Math.max(cur(),DEB),a:Math.max(Math.floor(cur()/12),2027),q:'',f:'tous',fo:'sortie',qo:'',tri:'reste',sel:null,sel2:null,g:'c',gm:null,plus:60};
 let ouvert=null;
 
@@ -102,7 +104,7 @@ function mouvement(o,gl){ // cotisation ou opération
   const c=!!o.membre&&!!o.mois,m=c&&X.mb[o.membre];
   const t=c?(m?m.nom:'Ancien membre'):o.libelle,s=c?1:o.sens==='entree'?1:o.sens==='sortie'?-1:0;
   const d=c?'Cotisation de '+ml(mi(o.mois)):o.sens==='transfert'?`Transfert ${o.mode} vers ${o.vers}`:o.categorie||'';
-  const li=`<div class="li"><span class="pic ${s>0?'e':s<0?'d':''}" aria-hidden="true"><svg viewBox="0 0 24 24">${s>0?'<path d="M12 5v13M6 12l6 6 6-6"/>':s<0?'<path d="M12 19V6M6 12l6-6 6 6"/>':'<path d="M4 9h14l-4-4M20 15H6l4 4"/>'}</svg></span><button class="t" data-a="dlg" data-x="${c?'cot':'op'}:${esc(o.id)}"><b style="${o.annule?'text-decoration:line-through':''}">${esc(t)}</b><span class="mu sm">${esc([fd(o.date),d,o.sens==='transfert'?'':o.mode,o.beneficiaire,o.parNom&&'par '+o.parNom].filter(Boolean).join(' · '))}</span></button><b class="nw">${s<0?'−':s?'+':''}${fm(+o.montant||0)}</b></div>`;
+  const li=`<div class="li"><span class="pic ${s>0?'e':s<0?'d':''}" aria-hidden="true"><svg viewBox="0 0 24 24">${s>0?'<path d="M12 5v13M6 12l6 6 6-6"/>':s<0?'<path d="M12 19V6M6 12l6-6 6 6"/>':'<path d="M4 9h14l-4-4M20 15H6l4 4"/>'}</svg></span><button class="t" data-a="dlg" data-x="${c?'cot':'op'}:${esc(o.id)}"><b style="${o.annule?'text-decoration:line-through':''}">${esc(t)}</b><span class="mu sm">${esc([fd(o.date),d,o.sens==='transfert'?'':o.mode,o.beneficiaire,nomPar(o)&&'par '+nomPar(o)].filter(Boolean).join(' · '))}</span></button><b class="nw">${s<0?'−':s?'+':''}${fm(+o.montant||0)}</b></div>`;
   if(!gl||!peut||o.annule)return li;
   return`<div class="gl" tabindex="-1">${li}<div class="ga"><button class="gm" tabindex="-1" data-a="dlg" data-x="${c?'cot':'op'}:${esc(o.id)}">Modifier</button><button class="gx" tabindex="-1" data-a="annuler" data-x="${c?'cotisations':'operations'}:${esc(o.id)}">Annuler</button></div></div>`}
 
@@ -210,7 +212,7 @@ function bilan(){
   const mb=tri(b.mb.map(x=>({...x,nom:x.m.nom}))).sort(TR[st.tri]);
   const ou=MODES.map(k=>({k,t:S(X.cot.filter(c=>c.mode===k),c=>c.montant)+S(X.ops,o=>(o.mode===k?(o.sens==='entree'?+o.montant:-o.montant):0)+(o.sens==='transfert'&&o.vers===k?+o.montant:0))})).filter(x=>x.t);
   const mo=Math.max(1,...ou.map(x=>Math.abs(x.t)));
-  const qui=Object.values(b.cot.reduce((o,c)=>{const k=c.parNom||'Inconnu';(o[k]=o[k]||{k,n:0,t:0}).n++;o[k].t+=+c.montant;return o},{})).sort((x,y)=>y.t-x.t);
+  const qui=Object.values(b.cot.reduce((o,c)=>{const k=nomPar(c)||'Inconnu';(o[k]=o[k]||{k,n:0,t:0}).n++;o[k].t+=+c.montant;return o},{})).sort((x,y)=>y.t-x.t);
   const an=annees();
   return`<section><h2>Bilan ${a}</h2>${chips('an',an.map(x=>[x,x]),a)}</section>
   <section class="kpi">${kp(fm(solde()),'solde actuel')}${kp(pc(b.aj.util,b.aj.du),'taux de recouvrement à ce jour')}${kp(fm(b.rt),'en retard')}${kp(fm(b.totDep),'dépensés en '+a)}${kp(fm(b.verAn),'versés pour les mois de '+a)}${kp(fm(b.duAn),'attendus sur toute l’année')}${kp(fm(b.moy),'de dépenses par mois en moyenne')}${kp(ent?pc(b.totDep,ent):'—','des entrées de l’année dépensées')}</section>
@@ -257,7 +259,7 @@ const val=i=>$('f-'+i)?.value.trim()??'';
 const E=()=>'<div class="err" id="err" hidden></div>';
 const erreur=t=>{$('err').textContent=t;$('err').hidden=false;$('err').scrollIntoView({block:'nearest'});return false};
 const dateOk=d=>/^20\d\d-\d\d-\d\d$/.test(d);
-const trace=o=>`<p class="mu sm">${o.ref?'Référence : '+esc(o.ref)+'. ':''}Enregistré par ${esc(o.parNom||'inconnu')}${o.majNom?', modifié par '+esc(o.majNom):''}.</p>`;
+const trace=o=>`<p class="mu sm">${o.ref?'Référence : '+esc(o.ref)+'. ':''}Enregistré par ${esc(nomPar(o)||'inconnu')}${o.majNom?', modifié par '+esc(o.majNom):''}.</p>`;
 const champRef=v=>`<label>Référence Wave ou Orange Money (facultatif)<input id="f-ref" autocomplete="off" autocapitalize="characters" value="${esc(v)}"></label>`;
 /* une même transaction ne doit pas être comptée deux fois */
 const refPrise=(r,sauf)=>r&&[...X.cot,...X.ops].find(o=>o.ref&&norm(o.ref)===norm(r)&&o.id!==sauf);
@@ -305,10 +307,10 @@ payer(id,i){const c=act();let m=X.mb[id]||null,neuf=false;
     const ok=await faire([...(neuf?[{c:'membres',id:m.id,data:{nom:m.nom,cat:m.cat,tel:'',debut:'2027-01',fin:'',note:'',exempt:[],cree:now()}}]:[]),...p.l.map(x=>({c:'cotisations',id:nid(),data:{membre:m.id,mois:ms(x.i),montant:x.x,date:d,mode:val('mode'),ref:val('ref'),note:val('note'),recu,cree:now()}}))],'');if(ok)setTimeout(()=>ouvrir('recu:'+recu+':1'),40);return false}}},
 recu(r,neuf){const l=D.cotisations.filter(c=>c.recu===r&&!c.annule).sort((a,b)=>mi(a.mois)-mi(b.mois));if(!l.length)return null;const m=X.mb[l[0].membre]||{nom:'Ancien membre'},t=S(l,c=>c.montant),c0=l[0];
   const d=m.id?doit(m):0,suiv=m.id?premierDu(m):null;
-  return W.papier({caisse:nomC(),titre:'Reçu de cotisation',numero:numero(c0.date,r),champs:[['Reçu de',m.nom],['Payé le',fd(c0.date)],['Moyen de paiement',c0.mode],['Référence',c0.ref],['Encaissé par',c0.parNom]],entetes:['Mois','Montant','Situation'],tableau:grouper(l.map(c=>{const i=mi(c.mois);return{i,n:+c.montant,e:m.id&&reste(m,i)?'Reste '+fm(reste(m,i)):c.date>limite(i)?'Réglé en retard':'Réglé'}})),total:fm(t),lettres:enLettres(t),note:d?`Il reste ${fm(d)} en retard (${listeMois(retards(m))}).`:suiv!=null?`Prochaine cotisation : ${ml(suiv)}, au plus tard le ${fd(limite(suiv))}.`:''},m.nom+' '+ms(mi(c0.mois)),m.tel,neuf,
+  return W.papier({caisse:nomC(),titre:'Reçu de cotisation',numero:numero(c0.date,r),champs:[['Reçu de',m.nom],['Payé le',fd(c0.date)],['Moyen de paiement',c0.mode],['Référence',c0.ref],['Encaissé par',nomPar(c0)]],entetes:['Mois','Montant','Situation'],tableau:grouper(l.map(c=>{const i=mi(c.mois);return{i,n:+c.montant,e:m.id&&reste(m,i)?'Reste '+fm(reste(m,i)):c.date>limite(i)?'Réglé en retard':'Réglé'}})),total:fm(t),lettres:enLettres(t),note:d?`Il reste ${fm(d)} en retard (${listeMois(retards(m))}).`:suiv!=null?`Prochaine cotisation : ${ml(suiv)}, au plus tard le ${fd(limite(suiv))}.`:''},m.nom+' '+ms(mi(c0.mois)),m.tel,neuf,
   `${nomC()}\nReçu de ${m.nom} : ${fm(t)}\nPour : ${listeMois(l.map(c=>mi(c.mois)))}\nDate : ${fd(c0.date)}, ${c0.mode}\n${d?'Reste en retard : '+fm(d):'Vous êtes à jour. Merci.'}`)},
 justif(id){const o=X.ops.find(x=>x.id===id);if(!o||o.sens==='transfert')return null;const s=o.sens==='sortie';
-  return W.papier({caisse:nomC(),titre:s?'Justificatif de dépense':'Reçu de versement',numero:numero(o.date,id),champs:[[s?'Motif':'Origine',o.libelle],['Catégorie',o.categorie],[s?'Bénéficiaire':'Reçu de',o.beneficiaire],['Date',fd(o.date)],['Moyen de paiement',o.mode],['Référence',o.ref],['Enregistré par',o.parNom],['Note',o.note]],total:fm(o.montant),lettres:enLettres(o.montant)},(s?'Depense ':'Versement ')+o.libelle,'',false,`${nomC()}\n${s?'Dépense':'Versement'} : ${o.libelle}\nMontant : ${fm(o.montant)}\nDate : ${fd(o.date)}, ${o.mode}`)},
+  return W.papier({caisse:nomC(),titre:s?'Justificatif de dépense':'Reçu de versement',numero:numero(o.date,id),champs:[[s?'Motif':'Origine',o.libelle],['Catégorie',o.categorie],[s?'Bénéficiaire':'Reçu de',o.beneficiaire],['Date',fd(o.date)],['Moyen de paiement',o.mode],['Référence',o.ref],['Enregistré par',nomPar(o)],['Note',o.note]],total:fm(o.montant),lettres:enLettres(o.montant)},(s?'Depense ':'Versement ')+o.libelle,'',false,`${nomC()}\n${s?'Dépense':'Versement'} : ${o.libelle}\nMontant : ${fm(o.montant)}\nDate : ${fd(o.date)}, ${o.mode}`)},
 papier(p,nom,tel,neuf,txt){p.signature=sgn?.image||'';p.signataire=sgn?.nom||'';p.etabli=fd(auj());const fichier=(norm(p.titre).split(' ')[0]+'_'+norm(nom)).replace(/[^a-z0-9-]+/g,'_').replace(/_+$/,'')+'.pdf';let f=null,n=String(tel||'').replace(/\D/g,'');if(n.length===9)n='221'+n;
   const pret=pdfRecu(p).then(b=>f=new File([b],fichier,{type:'application/pdf'}));pret.catch(()=>{});
   return{v:1,h:tete(neuf?'Paiement enregistré':p.titre)+`<div class="impr"><div class="fente"></div><div class="papier"><div class="pt"><div class="logo">${'<i></i>'.repeat(12)}</div><div><b>${esc(p.caisse)}</b><span>${esc(p.titre)}<br>N° ${esc(p.numero)}</span></div></div>
