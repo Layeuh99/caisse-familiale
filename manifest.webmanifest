@@ -1,2 +1,2 @@
-{ "name": "Seutou Daouda Diaw", "short_name": "Seutou Diaw", "description": "Cotisations, dépenses et bilan de la caisse familiale", "lang": "fr", "id": "./", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#3a6fd8", "theme_color": "#3a6fd8",
+{ "name": "Seutou Daouda Diaw", "short_name": "Seutou Daouda Diaw", "description": "Cotisations, dépenses et bilan de la caisse familiale", "lang": "fr", "id": "./", "start_url": "./", "scope": "./", "display": "standalone", "background_color": "#3a6fd8", "theme_color": "#3a6fd8",
   "icons": [ { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any maskable" }, { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" } ] }

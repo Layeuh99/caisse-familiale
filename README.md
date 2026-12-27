@@ -10,7 +10,7 @@ En ligne : https://layeuh99.github.io/caisse-familiale/
 |---|---|
 | Responsable | Tout, dont les comptes, les tarifs et les numéros de paiement |
 | Gestionnaire | Membres, cotisations et dépenses ; pour les trésoriers |
-| Visualisation | Consultation de toute la caisse ; pour le reste du bureau |
+| Visualisation | Vue simple : cotisations, argent entré, sorti et restant ; pour le reste du bureau |
 | Visiteur | Consultation des cotisations seulement ; pour la famille |
 
 Les accès se créent dans **Réglages > Gérer les comptes**. Chaque membre du bureau reçoit un lien personnel, qui ne sert qu'une fois. La famille partage un seul lien, que le responsable peut changer. La personne choisit un numéro de téléphone ou un nom d'utilisateur, et un mot de passe ; le lien fixe son rôle et les règles Firestore le vérifient. Sans adresse mail, un mot de passe oublié se règle avec un nouveau lien.
@@ -25,7 +25,7 @@ Un homme cotise 2 000 F et une femme 1 000 F par mois. Chaque cotisation est à 
 
 ## Affichage
 
-Ceux qui consultent seulement ont une vue simple : grands symboles, vert pour payé, rouge pour en retard, gris pour pas encore, et un bouton qui lit le résumé à voix haute. Le bureau peut passer à la vue complète dans les réglages. Le bouton « Installer l'application » place l'icône sur l'écran d'accueil.
+Ceux qui consultent seulement ont une vue simple : grands symboles, vert pour payé, rouge pour en retard, gris pour pas encore, et un bouton qui lit le résumé à voix haute. Le bouton « Installer l'application » place l'icône sur l'écran d'accueil.
 
 La couleur de base est le bleu ; le responsable peut en choisir une autre dans les réglages. Le bouton à côté des réglages passe du mode clair au mode sombre ; sans choix, l'application suit l'appareil. Un appui sur le portrait ouvre la date du prochain ziar.
 

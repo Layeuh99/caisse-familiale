@@ -140,7 +140,7 @@ service cloud.firestore {
       allow get: if responsable() || (resource.data.actif == true && resource.data.uid == '');
       allow list: if responsable();
       allow create: if responsable() && ok() && n().uid == '' && code.matches('[A-Za-z0-9]{20}');
-      allow update: if (responsable() && ok() && change().hasOnly(['actif', 'role']))
+      allow update: if (responsable() && ok() && change().hasOnly(['actif', 'role', 'nom', 'poste']))
         || (request.auth != null && resource.data.type == 'bureau' && resource.data.actif == true
           && resource.data.uid == '' && change().hasOnly(['uid']) && n().uid == request.auth.uid
           && getAfter(chemin(request.auth.uid)).data.acces == code);
