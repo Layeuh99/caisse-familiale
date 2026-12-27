@@ -2,13 +2,15 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // Créer un compte Firebase ne donne aucun accès : il faut une fiche active
-    // dans "comptes", et seul le responsable peut en ajouter.
+    // dans "comptes", et un lien créé par le responsable pour l'obtenir.
     function chemin(uid) { return /databases/$(database)/documents/comptes/$(uid); }
     function fiche() { return get(chemin(request.auth.uid)).data; }
     function actif() {
       return request.auth != null && exists(chemin(request.auth.uid)) && fiche().actif == true;
     }
     function responsable() { return actif() && fiche().role == 'responsable'; }
+    // Un visiteur de la famille voit les cotisations, pas les dépenses.
+    function bureau() { return actif() && fiche().role in ['responsable', 'gestionnaire', 'lecteur']; }
     function remplit() { return actif() && fiche().role in ['responsable', 'gestionnaire']; }
 
     function n() { return request.resource.data; }
@@ -67,7 +69,7 @@ service cloud.firestore {
           && texte('mode', 40) && texte('vers', 40) && texte('ref', 80)
           && texte('note', 500) && texte('annule', 40);
       }
-      allow read: if actif();
+      allow read: if bureau();
       allow create: if remplit() && ok() && creeSigne();
       allow update: if remplit() && ok() && modifSigne() && (responsable() || !change().hasAny(['sens']));
       allow delete: if false;
@@ -84,7 +86,7 @@ service cloud.firestore {
 
     match /comptes/{uid} {
       function identite() {
-        return n().keys().hasOnly(['nom', 'email', 'role', 'actif', 'creeLe', 'creePar'])
+        return n().keys().hasOnly(['nom', 'email', 'role', 'actif', 'creeLe', 'creePar', 'acces'])
           && n().nom is string && n().nom.size() > 0 && n().nom.size() <= 100
           && n().email is string && n().email.size() <= 200
           && n().actif == true && n().creeLe == request.time
@@ -99,21 +101,50 @@ service cloud.firestore {
           && n().role == 'responsable'
           && get(/databases/$(database)/documents/systeme/proprietaire).data.email == request.auth.token.email;
       }
+      // Inscription par lien : le rôle est celui du lien. Un lien du bureau ne
+      // sert qu'une fois et garde le nom choisi par le responsable.
+      function parLien() {
+        let a = /databases/$(database)/documents/acces/$(n().acces);
+        let d = get(a).data;
+        return request.auth != null && request.auth.uid == uid && n().acces is string
+          && n().email == request.auth.token.email && d.actif == true && n().role == d.role
+          && ((d.type == 'famille' && d.role == 'famille')
+            || (d.type == 'bureau' && d.uid == '' && n().nom == d.nom && getAfter(a).data.uid == uid));
+      }
       allow get: if (request.auth != null && request.auth.uid == uid) || responsable();
       allow list: if responsable();
       allow create: if identite()
-        && (proprietaire() || (responsable() && n().role in ['gestionnaire', 'lecteur']));
+        && (proprietaire() || parLien());
       // Personne ne modifie un responsable. Chacun note l'heure de sa connexion.
       allow update: if (responsable() && resource.data.role != 'responsable'
           && change().hasOnly(['nom', 'role', 'actif', 'supprime'])
           && n().nom is string && n().nom.size() > 0 && n().nom.size() <= 100
-          && n().role in ['gestionnaire', 'lecteur'] && n().actif is bool
+          && n().role in ['gestionnaire', 'lecteur', 'famille'] && n().actif is bool
           && n().get('supprime', false) is bool && !(n().actif && n().get('supprime', false)))
         || (responsable() && request.auth.uid == uid && change().hasOnly(['nom'])
           && n().nom is string && n().nom.size() > 0 && n().nom.size() <= 100)
         || (actif() && request.auth.uid == uid && change().hasOnly(['derniereConnexion'])
           && n().derniereConnexion == request.time);
       allow delete: if false;
+    }
+
+    // Liens d'accès : l'identifiant du document est le code secret du lien.
+    match /acces/{code} {
+      function ok() {
+        return n().keys().hasOnly(['type', 'nom', 'poste', 'role', 'ordre', 'actif', 'uid', 'creeLe'])
+          && ((n().type == 'famille' && n().role == 'famille')
+            || (n().type == 'bureau' && n().role in ['gestionnaire', 'lecteur'] && n().nom.size() > 0))
+          && n().nom is string && n().nom.size() <= 100 && n().poste is string && n().poste.size() <= 80
+          && n().ordre is int && n().actif is bool && n().uid is string;
+      }
+      allow get: if responsable() || (resource.data.actif == true && resource.data.uid == '');
+      allow list: if responsable();
+      allow create: if responsable() && ok() && n().uid == '' && code.matches('[A-Za-z0-9]{20}');
+      allow update: if (responsable() && ok() && change().hasOnly(['actif', 'role']))
+        || (request.auth != null && resource.data.type == 'bureau' && resource.data.actif == true
+          && resource.data.uid == '' && change().hasOnly(['uid']) && n().uid == request.auth.uid
+          && getAfter(chemin(request.auth.uid)).data.acces == code);
+      allow delete: if responsable();
     }
     // "systeme" n'a aucune règle : illisible et non modifiable depuis l'application.
   }

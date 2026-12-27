@@ -9,10 +9,13 @@ En ligne : https://layeuh99.github.io/caisse-familiale/
 | Rôle | Droits |
 |---|---|
 | Responsable | Tout, dont les comptes, les tarifs et les numéros de paiement |
-| Gestionnaire | Membres, cotisations et dépenses |
-| Lecture seule | Consultation |
+| Gestionnaire | Membres, cotisations et dépenses ; pour les trésoriers |
+| Visualisation | Consultation de toute la caisse ; pour le reste du bureau |
+| Visiteur | Consultation des cotisations seulement ; pour la famille |
 
-Le responsable ajoute une personne dans **Réglages > Gérer les comptes** avec son nom et son adresse mail. Elle reçoit un lien, valable une heure, pour choisir son mot de passe. Chaque enregistrement porte le nom de son auteur. Une cotisation ou une dépense ne s'efface pas : elle s'annule et reste visible.
+Les accès se créent dans **Réglages > Gérer les comptes**. Chaque membre du bureau reçoit un lien personnel, qui ne sert qu'une fois. La famille partage un seul lien, que le responsable peut changer. La personne choisit un nom d'utilisateur et un mot de passe ; le lien fixe son rôle et les règles Firestore le vérifient. Sans adresse mail, un mot de passe oublié se règle avec un nouveau lien.
+
+Chaque enregistrement porte le nom de son auteur. Une cotisation ou une dépense ne s'efface pas : elle s'annule et reste visible.
 
 ## Règles de la caisse
 
