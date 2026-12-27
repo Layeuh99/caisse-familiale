@@ -1,0 +1,42 @@
+# Caisse familiale
+
+Application web pour gérer la caisse d'une famille : cotisations mensuelles, dépenses, autres entrées et bilan détaillé, à partir de janvier 2027. Elle s'installe sur l'écran d'accueil du téléphone.
+
+En ligne : https://layeuh99.github.io/caisse-familiale/
+
+## Rôles
+
+| Rôle | Droits |
+|---|---|
+| Responsable | Tout, dont les comptes, les tarifs et les numéros de paiement |
+| Gestionnaire | Membres, cotisations et dépenses |
+| Lecture seule | Consultation |
+
+Le responsable ajoute une personne dans **Réglages > Gérer les comptes** avec son nom et son adresse mail. Elle reçoit un lien, valable une heure, pour choisir son mot de passe. Chaque enregistrement porte le nom de son auteur. Une cotisation ou une dépense ne s'efface pas : elle s'annule et reste visible.
+
+## Paiements Wave et Orange Money
+
+L'application affiche les numéros de réception dans les relances et enregistre la référence de chaque transaction. Elle refuse une référence déjà utilisée. Elle n'encaisse pas l'argent elle-même : le paiement automatique demande un compte marchand et un serveur pour garder la clé secrète, ce qu'un site statique ne permet pas.
+
+## Mise en place de Firebase
+
+1. Créer un projet sur https://console.firebase.google.com (offre gratuite Spark) et y ajouter une application Web. Copier sa configuration dans `js/firebase-config.js`.
+2. **Authentication** : activer « Adresse e-mail/Mot de passe ». Dans **Paramètres > Domaines autorisés**, ajouter `layeuh99.github.io`, et `localhost` pour les essais.
+3. **Firestore** : créer la base en mode production, puis publier le contenu de `firestore.rules`.
+4. Dans Firestore, créer le document `systeme/proprietaire` avec un champ texte `email` : l'adresse du responsable, en minuscules.
+5. Ouvrir le site avec `?installer` à la fin de l'adresse, saisir cette adresse, puis suivre le lien reçu par mail.
+
+Les clés de `js/firebase-config.js` sont publiques par conception. Les données sont protégées par `firestore.rules`. Ne pas ajouter au dépôt les copies de sauvegarde `.json` : elles contiennent les noms et les montants.
+
+## Essai en local
+
+Avec Tomcat démarré : http://localhost:8080/caisse-familiale/
+
+## Fichiers
+
+- `js/app.js` : écrans, calculs et bilan
+- `js/auth.js` : connexion et mots de passe
+- `js/comptes.js` : gestion des comptes
+- `js/base.js` : lecture et écriture dans Firestore
+- `firestore.rules` : droits d'accès
+- `sw.js` : ouverture avec un réseau faible

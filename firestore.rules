@@ -1,0 +1,116 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Créer un compte Firebase ne donne aucun accès : il faut une fiche active
+    // dans "comptes", et seul le responsable peut en ajouter.
+    function chemin(uid) { return /databases/$(database)/documents/comptes/$(uid); }
+    function fiche() { return get(chemin(request.auth.uid)).data; }
+    function actif() {
+      return request.auth != null && exists(chemin(request.auth.uid)) && fiche().actif == true;
+    }
+    function responsable() { return actif() && fiche().role == 'responsable'; }
+    function remplit() { return actif() && fiche().role in ['responsable', 'gestionnaire']; }
+
+    function n() { return request.resource.data; }
+    function change() { return n().diff(resource.data).affectedKeys(); }
+    function texte(champ, max) { return n().get(champ, '') is string && n().get(champ, '').size() <= max; }
+    function montantOk() { return n().montant is int && n().montant > 0 && n().montant <= 100000000; }
+    function dateOk() { return n().date is string && n().date.matches('20[0-9]{2}-[0-9]{2}-[0-9]{2}'); }
+    function mois(v) { return v is string && v.matches('20[0-9]{2}-(0[1-9]|1[0-2])'); }
+
+    // Chaque écriture est signée : auteur réel et heure du serveur. Le
+    // responsable garde la signature d'origine quand il restaure une copie.
+    function creeSigne() {
+      return n().srv == request.time
+        && (responsable() || (n().par == request.auth.uid && n().parNom == fiche().nom));
+    }
+    function modifSigne() {
+      return n().srv == request.time
+        && ((n().majPar == request.auth.uid && n().majNom == fiche().nom
+             && !change().hasAny(['par', 'parNom', 'cree']))
+            || (responsable() && n().par is string));
+    }
+
+    match /membres/{id} {
+      function ok() {
+        return n().nom is string && n().nom.size() > 0 && n().nom.size() <= 100
+          && n().cat in ['H', 'F'] && mois(n().debut)
+          && (n().get('fin', '') == '' || mois(n().fin))
+          && n().get('exempt', []) is list && n().get('exempt', []).size() <= 240
+          && texte('tel', 40) && texte('note', 500);
+      }
+      allow read: if actif();
+      allow create: if remplit() && ok() && creeSigne();
+      allow update: if remplit() && ok() && modifSigne();
+      allow delete: if responsable();
+    }
+
+    match /cotisations/{id} {
+      function ok() {
+        return n().membre is string && n().membre.size() <= 100 && mois(n().mois)
+          && montantOk() && dateOk() && texte('mode', 40) && texte('ref', 80)
+          && texte('note', 500) && texte('annule', 40) && texte('recu', 100);
+      }
+      allow read: if actif();
+      allow create: if remplit() && ok() && creeSigne();
+      // Le membre et le mois d'un versement ne changent pas : on annule et on refait.
+      allow update: if remplit() && ok() && modifSigne()
+        && (responsable() || !change().hasAny(['membre', 'mois', 'recu']));
+      allow delete: if false; // une erreur s'annule, la trace reste
+    }
+
+    match /operations/{id} {
+      function ok() {
+        return n().sens in ['sortie', 'entree', 'transfert']
+          && n().libelle is string && n().libelle.size() > 0 && n().libelle.size() <= 200
+          && montantOk() && dateOk() && texte('categorie', 80) && texte('beneficiaire', 120)
+          && texte('mode', 40) && texte('vers', 40) && texte('ref', 80)
+          && texte('note', 500) && texte('annule', 40);
+      }
+      allow read: if actif();
+      allow create: if remplit() && ok() && creeSigne();
+      allow update: if remplit() && ok() && modifSigne() && (responsable() || !change().hasAny(['sens']));
+      allow delete: if false;
+    }
+
+    match /reglages/{id} {
+      allow read: if actif();
+      allow write: if responsable() && id == 'general';
+    }
+
+    match /comptes/{uid} {
+      function identite() {
+        return n().keys().hasOnly(['nom', 'email', 'role', 'actif', 'creeLe', 'creePar'])
+          && n().nom is string && n().nom.size() > 0 && n().nom.size() <= 100
+          && n().email is string && n().email.size() <= 200
+          && n().actif == true && n().creeLe == request.time
+          && n().creePar == request.auth.token.email;
+      }
+      // Le propriétaire est désigné une seule fois, dans la console Firebase :
+      // document systeme/proprietaire, champ email.
+      function proprietaire() {
+        return request.auth != null && request.auth.uid == uid
+          && request.auth.token.email_verified == true
+          && n().email == request.auth.token.email
+          && n().role == 'responsable'
+          && get(/databases/$(database)/documents/systeme/proprietaire).data.email == request.auth.token.email;
+      }
+      allow get: if (request.auth != null && request.auth.uid == uid) || responsable();
+      allow list: if responsable();
+      allow create: if identite()
+        && (proprietaire() || (responsable() && n().role in ['gestionnaire', 'lecteur']));
+      // Personne ne modifie un responsable. Chacun note l'heure de sa connexion.
+      allow update: if (responsable() && resource.data.role != 'responsable'
+          && change().hasOnly(['nom', 'role', 'actif', 'supprime'])
+          && n().nom is string && n().nom.size() > 0 && n().nom.size() <= 100
+          && n().role in ['gestionnaire', 'lecteur'] && n().actif is bool
+          && n().get('supprime', false) is bool && !(n().actif && n().get('supprime', false)))
+        || (responsable() && request.auth.uid == uid && change().hasOnly(['nom'])
+          && n().nom is string && n().nom.size() > 0 && n().nom.size() <= 100)
+        || (actif() && request.auth.uid == uid && change().hasOnly(['derniereConnexion'])
+          && n().derniereConnexion == request.time);
+      allow delete: if false;
+    }
+    // "systeme" n'a aucune règle : illisible et non modifiable depuis l'application.
+  }
+}
