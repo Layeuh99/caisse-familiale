@@ -74,8 +74,12 @@ service cloud.firestore {
     }
 
     match /reglages/{id} {
-      allow read: if actif();
-      allow write: if responsable() && id == 'general';
+      // La signature n'est lisible que par ceux qui établissent les reçus.
+      allow get: if (id != 'signature' && actif()) || remplit();
+      allow list: if false;
+      allow write: if responsable() && (id == 'general'
+        || (id == 'signature' && (request.resource == null || (n().image is string && n().image.size() < 300000
+            && n().image.matches('data:image/png;base64,[A-Za-z0-9+/=]+') && texte('nom', 100)))));
     }
 
     match /comptes/{uid} {

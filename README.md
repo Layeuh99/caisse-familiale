@@ -18,6 +18,10 @@ Le responsable ajoute une personne dans **Réglages > Gérer les comptes** avec 
 
 Un homme cotise 2 000 F et une femme 1 000 F par mois. Chaque cotisation est à payer au plus tard le 10 du mois ; après cette date, elle est comptée en retard, même si elle finit par être versée. Un versement reçu avant janvier 2027 compte pour janvier. Les montants et le jour limite se changent dans les réglages.
 
+## Reçus
+
+Chaque paiement donne un reçu PDF : montant en chiffres et en lettres, mois réglés, moyen, référence et signature du responsable. La signature est enregistrée dans la base (`reglages/signature`), jamais dans ce dépôt.
+
 ## Paiements Wave et Orange Money
 
 L'application affiche les numéros de réception dans les relances et enregistre la référence de chaque transaction. Elle refuse une référence déjà utilisée. Elle n'encaisse pas l'argent elle-même : le paiement automatique demande un compte marchand et un serveur pour garder la clé secrète, ce qu'un site statique ne permet pas.
@@ -42,5 +46,6 @@ Avec Tomcat démarré : http://localhost:8080/caisse-familiale/
 - `js/auth.js` : connexion et mots de passe
 - `js/comptes.js` : gestion des comptes
 - `js/base.js` : lecture et écriture dans Firestore
+- `js/recu.js` : reçus et justificatifs en PDF, avec jsPDF 4.2.1 (licence MIT)
 - `firestore.rules` : droits d'accès
 - `sw.js` : ouverture avec un réseau faible
