@@ -9,11 +9,35 @@ import { app } from "./firebase-config.js";
 export const auth = app && getAuth(app);
 if (auth) auth.languageCode = "fr"; // langue des mails envoyés par Firebase
 
+// Un nom d'utilisateur devient une adresse technique : Firebase ne connaît que
+// des adresses. Aucun mail n'y arrive.
+const DOMAINE = "@membre.caisse-familiale-1cb20.firebaseapp.com";
+export function versMail(x) {
+  x = x.trim().toLowerCase();
+  if (x.includes("@")) return x;
+  x = x.normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, ".");
+  return /^[a-z0-9]([a-z0-9._-]{1,28})[a-z0-9]$/.test(x) && !x.includes("..") ? x + DOMAINE : "";
+}
+export const parNomSeul = (mail) => mail.endsWith(DOMAINE);
+export const versNom = (mail) => (parNomSeul(mail) ? mail.slice(0, -DOMAINE.length) : mail);
+
+// Inscription par lien : si la fiche est refusée, le compte est effacé.
+export async function inscrire(mail, mdp, suite) {
+  const { user } = await createUserWithEmailAndPassword(auth, mail, mdp);
+  try {
+    await suite(user);
+  } catch (e) {
+    await deleteUser(user).catch(() => {});
+    throw e;
+  }
+  return user;
+}
+
 export const connecter = (mail, mdp) => signInWithEmailAndPassword(auth, mail, mdp);
 export const deconnecter = () => signOut(auth);
 export const suivreConnexion = (f) => onAuthStateChanged(auth, f);
 
-// Lien pour choisir son mot de passe : sert à l'invitation comme à l'oubli.
+// Lien pour choisir son mot de passe : sert au responsable et aux comptes avec adresse mail.
 // Il est valable une heure.
 export async function envoyerLien(mail) {
   try {
