@@ -1,0 +1,419 @@
+/* ---------- outils ---------- */
+import{configure}from'./firebase-config.js';
+import{connecter,deconnecter,suivreConnexion,envoyerLien,changerMotDePasse,creerCompte}from'./auth.js';
+import{nid,ecrireUn,suivreCollection,suivreDoc}from'./base.js';
+import{ROLES,DROITS,suivreMoi,suivreComptes,noterConnexion,devenirResponsable,inviter,modifierCompte}from'./comptes.js';
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const M=['janvier','février','mars','avril','mai','juin','juillet','août','septembre','octobre','novembre','décembre'];
+const MC=['Jan','Fév','Mar','Avr','Mai','Jun','Jul','Aoû','Sep','Oct','Nov','Déc'];
+const cap=s=>s[0].toUpperCase()+s.slice(1);
+const p2=n=>String(n).padStart(2,'0');
+/* un mois = un entier (année*12 + mois) ; en base : "2027-01" */
+const mi=s=>{const[a,b]=String(s||'').split('-');return a*12+(b-1)};
+const ms=i=>Math.floor(i/12)+'-'+p2(i%12+1);
+const ml=i=>M[i%12]+' '+Math.floor(i/12);
+const DEB=mi('2027-01');
+const auj=()=>{const d=new Date();return d.getFullYear()+'-'+p2(d.getMonth()+1)+'-'+p2(d.getDate())};
+const cur=()=>mi(auj());
+const fd=s=>{const[a,b,c]=String(s||'').split('-');return c?c+'/'+b+'/'+a:'date inconnue'};
+const fn=n=>Math.round(n).toLocaleString('fr-FR').replace(/\s/g,'\u202f');
+const fm=n=>fn(n)+'\u00a0F';
+const pc=(a,b)=>b?Math.round(a/b*100)+'\u00a0%':'—';
+const num=s=>+String(s??'').replace(/\D/g,'')||0;
+const S=(a,f=x=>x)=>a.reduce((t,x)=>t+(+f(x)||0),0);
+const pl=(n,s,p)=>n+' '+(n>1?(p||s+'s'):s);
+const norm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+const MODES=['Espèces','Wave','Orange Money','Banque','Autre'];
+const CATS=['Cérémonie','Décès et condoléances','Santé','Scolarité','Alimentation','Aide à un membre','Transport','Matériel'];
+const pref=(k,v)=>{try{if(v===undefined)return localStorage.getItem('caisse.'+k);localStorage.setItem('caisse.'+k,v)}catch{return null}};
+
+/* ---------- données ---------- */
+const D={membres:[],cotisations:[],operations:[],reglages:{}};
+const charge={};let moi=null,comptes=[],tousComptes=[],peut=false,fini=false,panne='';const chef=()=>moi?.role==='responsable';
+const st={v:'accueil',m:Math.max(cur(),DEB),a:Math.max(Math.floor(cur()/12),2027),q:'',f:'tous',fo:'sortie',qo:'',tri:'reste',sel:null,sel2:null,plus:60};
+let ouvert=null;
+
+/* index calculé une fois par changement de données */
+let X;
+function indexer(){
+  const pay={},par={};
+  const cot=D.cotisations.filter(c=>!c.annule),ops=D.operations.filter(o=>!o.annule);
+  for(const c of cot){const k=c.membre+'|'+mi(c.mois);pay[k]=(pay[k]||0)+(+c.montant||0);(par[k]=par[k]||[]).push(c)}
+  const tar=[...(D.reglages.tarifs?.length?D.reglages.tarifs:[{de:'2027-01',H:2000,F:1000}])].sort((a,b)=>mi(a.de)-mi(b.de));
+  X={pay,par,cot,ops,tar,mb:Object.fromEntries(D.membres.map(m=>[m.id,m]))};
+}
+const tarif=i=>{let t=X.tar[0];for(const x of X.tar)if(mi(x.de)<=i)t=x;return t};
+const du=(m,i)=>i<Math.max(DEB,mi(m.debut||'2027-01'))||(m.fin&&i>mi(m.fin))||(m.exempt||[]).includes(ms(i))?0:+tarif(i)[m.cat]||0;
+const verse=(m,i)=>X.pay[m.id+'|'+i]||0;
+const reste=(m,i)=>Math.max(0,du(m,i)-verse(m,i));
+const limite=i=>{const a=Math.floor(i/12),b=i%12,j=new Date(a,b+1,0).getDate();return ms(i)+'-'+p2(Math.min(j,D.reglages.limite||31))};
+const depasse=i=>auj()>limite(i);
+const etat=(m,i)=>{const d=du(m,i),v=verse(m,i);if(!d)return v?'ok':'na';if(v>=d)return'ok';if(depasse(i))return v?'partiel':'retard';if(v)return'partiel';return i<=cur()?'attente':'avenir'};
+const ETAT={ok:'Payé',partiel:'Partiel',retard:'En retard',attente:'À payer',avenir:'À venir',na:'Non dû'};
+const SIG={ok:'✓',partiel:'½',retard:'!',attente:'·',avenir:'',na:'–'};
+const actifs=i=>D.membres.filter(m=>du(m,i)>0||verse(m,i)>0);
+const tri=a=>[...a].sort((x,y)=>String(x.nom).localeCompare(String(y.nom),'fr'));
+const retards=m=>{const r=[];for(let i=Math.max(DEB,mi(m.debut||'2027-01'));i<=cur();i++)if(depasse(i)&&reste(m,i))r.push(i);return r};
+const doit=m=>S(retards(m),i=>reste(m,i));
+const signe=o=>o.sens==='entree'?+o.montant:o.sens==='sortie'?-o.montant:0;
+const solde=()=>S(X.cot,c=>c.montant)+S(X.ops,signe);
+const moisStat=(i,l=actifs(i))=>({du:S(l,m=>du(m,i)),ver:S(l,m=>verse(m,i)),util:S(l,m=>Math.min(verse(m,i),du(m,i))),n:l.filter(m=>du(m,i)>0).length,ok:l.filter(m=>du(m,i)>0&&!reste(m,i)).length});
+const flux=i=>{const k=ms(i),d=x=>String(x.date).slice(0,7)===k;return{cot:S(X.cot.filter(d),c=>c.montant),ent:S(X.ops.filter(o=>o.sens==='entree'&&d(o)),o=>o.montant),dep:S(X.ops.filter(o=>o.sens==='sortie'&&d(o)),o=>o.montant)}};
+const soldeAvant=i=>{const k=ms(i);return S(X.cot.filter(c=>String(c.date).slice(0,7)<k),c=>c.montant)+S(X.ops.filter(o=>String(o.date).slice(0,7)<k),signe)};
+const premierDu=m=>{for(let i=Math.max(DEB,mi(m.debut||'2027-01')),n=0;n<240;i++,n++)if(reste(m,i))return i;return null};
+/* répartit une somme sur les mois dus, à partir d'un mois */
+function repartir(m,i,somme){const l=[];for(let n=0;n<120&&somme>0;n++,i++){const r=reste(m,i);if(r){const x=Math.min(r,somme);l.push({i,x});somme-=x}}return{l,trop:somme}}
+
+/* ---------- écriture ---------- */
+const now=()=>new Date().toISOString();
+async function ecrire(taches){ // [{c,id,op,data}]
+  if(!fini)throw{code:'attente'};
+  for(let i=0;i<taches.length;i+=10)await Promise.all(taches.slice(i,i+10).map(t=>ecrireUn(t,moi)));
+}
+const raison=e=>({attente:'Les données ne sont pas encore chargées. Réessayez dans un instant.','hors-ligne':'Pas de réseau. Rien n’a été enregistré.',unavailable:'Le réseau est trop lent. Vérifiez dans la liste avant de recommencer.','permission-denied':'Enregistrement refusé : votre compte n’a pas ce droit.','not-found':'Cet élément n’existe plus.','resource-exhausted':'La limite gratuite du jour est atteinte. Réessayez demain.','auth/invalid-email':'Cette adresse mail n’est pas valide.','auth/missing-password':'Saisissez votre mot de passe.','auth/invalid-credential':'Adresse ou mot de passe incorrect.','auth/wrong-password':'Mot de passe incorrect.','auth/user-not-found':'Adresse ou mot de passe incorrect.','auth/user-disabled':'Ce compte est désactivé.','auth/email-already-in-use':'Un compte existe déjà avec cette adresse, hors de la caisse. Il faut le supprimer dans la console Firebase, puis recommencer.','auth/too-many-requests':'Trop d’essais. Attendez quelques minutes.','auth/quota-exceeded':'La limite de mails du jour est atteinte. Réessayez demain.','auth/network-request-failed':'Pas de réseau. Réessayez.','auth/weak-password':'Ce mot de passe est trop simple.'}[e?.code]||'Enregistrement impossible. Vérifiez la connexion puis réessayez.');
+const TE=$('toast');let tt;function toast(t,b,f){const e=TE;($('dlg').open?$('dlg'):document.body).append(e);e.textContent='';const s=document.createElement('span');s.textContent=t;e.append(s);if(b){const k=document.createElement('button');k.textContent=b;k.onclick=()=>{e.hidden=true;f()};e.append(k)}e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,b?8000:4000)}
+const faire=async(t,msg,b,f)=>{try{await ecrire(t);if(msg)toast(msg,b,f);return true}catch(e){toast(raison(e));return false}};
+async function copier(t){try{await navigator.clipboard.writeText(t);toast('Texte copié')}catch{toast('Copie refusée : sélectionnez le texte à la main')}}
+function telecharger(n,d){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([d]));a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast('Fichier prêt : '+n)}
+
+/* ---------- vues ---------- */
+const VUES=[['accueil','Accueil','<path d="M4 11l8-7 8 7v9H4z"/>'],['cotisations','Cotisations','<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M9 15l2 2 4-4"/>'],['depenses','Dépenses','<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>'],['stats','Bilan','<path d="M4 20h16M7 16v-5M12 16V6M17 16v-8"/>'],['membres','Membres','<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-4 3-6 6-6s6 2 6 6M16 5a3.5 3.5 0 010 6.500M18 14.500c2 .8 3 2.700 3 5.500"/>']];
+$('nav').innerHTML=VUES.map(v=>`<button data-a="vue" data-x="${v[0]}" id="n-${v[0]}"><svg viewBox="0 0 24 24" aria-hidden="true">${v[2]}</svg>${v[1]}</button>`).join('');
+const ed=h=>peut?h:'';
+const av=m=>`<span class="av ${m.cat==='F'?'F':'H'}" aria-hidden="true">${esc(String(m.nom||'?').trim().split(/\s+/).map(x=>x[0]).slice(0,2).join('').toUpperCase())}</span>`;
+const tag=e=>`<span class="tag ${e}">${ETAT[e]}</span>`;
+const bar=(a,b,c='--cot')=>`<div class="bar"><i style="width:${b?Math.min(100,a/b*100):0}%;background:var(${c})"></i></div>`;
+const chips=(a,l,s)=>`<div class="chips">${l.map(([k,t])=>`<button data-a="${a}" data-x="${esc(k)}" id="ch-${a}-${esc(k)}" aria-pressed="${k==s}">${esc(t)}</button>`).join('')}</div>`;
+const listeMois=l=>{if(!l.length)return'';const o=[];for(const i of l){const y=Math.floor(i/12);const g=o.find(x=>x.y===y);g?g.m.push(M[i%12]):o.push({y,m:[M[i%12]]})}return o.map(g=>g.m.join(', ')+' '+g.y).join(' ; ')};
+
+function mouvement(o){ // cotisation ou opération
+  const c=!!o.membre&&!!o.mois,m=c&&X.mb[o.membre];
+  const t=c?(m?m.nom:'Ancien membre'):o.libelle,s=c?1:o.sens==='entree'?1:o.sens==='sortie'?-1:0;
+  const d=c?'Cotisation de '+ml(mi(o.mois)):o.sens==='transfert'?`Transfert ${o.mode} vers ${o.vers}`:o.categorie||'';
+  return`<div class="li"><button class="t" data-a="dlg" data-x="${c?'cot':'op'}:${esc(o.id)}"><b style="${o.annule?'text-decoration:line-through':''}">${esc(t)}</b><span class="mu sm">${esc([fd(o.date),d,o.sens==='transfert'?'':o.mode,o.beneficiaire,o.parNom&&'par '+o.parNom].filter(Boolean).join(' · '))}</span></button><b class="nw">${s<0?'−':s?'+':''}${fm(+o.montant||0)}</b></div>`}
+
+const V={
+accueil(){
+  const c=Math.max(cur(),DEB),s=moisStat(c),l=actifs(c),a=st.a;
+  const tot=S(X.cot,x=>x.montant),ent=S(X.ops.filter(o=>o.sens==='entree'),o=>o.montant),dep=S(X.ops.filter(o=>o.sens==='sortie'),o=>o.montant);
+  $('hero').innerHTML=`<div class="hero"><div class="w"><p>Solde de la caisse</p><p class="big" id="solde">${fm(solde())}</p>
+  <div class="k"><span>Cotisations <b class="nw">${fm(tot)}</b></span>${ent?`<span>Autres entrées <b class="nw">${fm(ent)}</b></span>`:''}<span>Dépenses <b class="nw">${fm(dep)}</b></span></div>
+  <p style="margin-bottom:8px;font-weight:600">Carnet ${a}</p><div class="carnet">${MC.map((n,k)=>{const i=a*12+k,x=moisStat(i),p=x.du?Math.floor(x.util/x.du*100):0;return`<button class="${i===cur()?'cur':''}" data-a="allermois" data-x="${i}" aria-label="${ml(i)}, ${p} % encaissé"><i style="height:${p}%"></i><span>${n}</span><span>${x.du?p+'%':'–'}</span></button>`}).join('')}</div></div></div>`;
+  if(!D.membres.length)return vide();
+  const ret=tri(D.membres).map(m=>({m,r:retards(m)})).filter(x=>x.r.length).sort((x,y)=>doit(y.m)-doit(x.m));
+  const cat=(k,n)=>{const q=l.filter(m=>m.cat===k),y=moisStat(c,q);return`<div class="hb"><b>${n}</b><span>${y.ok} sur ${y.n}, ${fm(y.ver)}</span>${bar(y.util,y.du,k==='H'?'--h':'--f')}</div>`};
+  const der=[...X.cot,...X.ops].sort((x,y)=>String(y.cree).localeCompare(String(x.cree))).slice(0,6);
+  return`<section><div class="row sp"><h2>${cap(ml(c))}</h2><button class="btn2" data-a="dlg" data-x="recap:${c}">Message pour la famille</button></div>
+  <p style="margin:12px 0 16px"><b style="font-size:22px">${fm(s.ver)}</b> sur ${fm(s.du)} attendus. ${s.du-s.util?'Il reste '+fm(s.du-s.util)+' à recevoir.':s.du?'Le mois est complet.':''}</p>${cat('H','Hommes')}${cat('F','Femmes')}
+  ${ed(`<div class="row"><button class="btn" data-a="dlg" data-x="payer">Encaisser</button><button class="btn2" data-a="dlg" data-x="op:sortie">Ajouter une dépense</button></div>`)}</section>
+  <div class="pair"><section><h2>Retards</h2>${ret.length?`<p class="mu">${pl(ret.length,'membre')}, ${fm(S(ret,x=>doit(x.m)))} au total</p>`+ret.slice(0,8).map(({m,r})=>`<div class="li">${av(m)}<button class="t" data-a="dlg" data-x="membre:${esc(m.id)}"><b>${esc(m.nom)}</b><span class="mu sm">${esc(listeMois(r))}</span></button><b class="nw">${fm(doit(m))}</b></div>`).join('')+(ret.length>8?`<button class="lnk" data-a="vue" data-x="stats">Voir tous les retards dans le bilan</button>`:''):'<p class="mu">Aucune cotisation en retard.</p>'}</section>
+  <section><h2>Derniers mouvements</h2>${der.map(mouvement).join('')||'<p class="mu">Rien d’enregistré pour l’instant.</p>'}</section></div>`},
+
+cotisations(){
+  if(!D.membres.length)return vide();
+  const i=st.m,all=tri(actifs(i)),s=moisStat(i);
+  let l=all.filter(m=>st.f==='tous'||(st.f==='non'?reste(m,i)>0:st.f==='oui'?!reste(m,i):m.cat===st.f));if(st.q)l=l.filter(m=>norm(m.nom).includes(norm(st.q)));
+  return`<section><div class="mois"><button data-a="mois" data-x="-1" aria-label="Mois précédent" ${i<=DEB?'disabled style="opacity:.35"':''}>‹</button><h2>${cap(ml(i))}</h2><button data-a="mois" data-x="1" aria-label="Mois suivant">›</button></div>
+  <div style="margin:18px 0"><div class="row sp" style="margin-bottom:8px"><span><b style="font-size:22px">${fm(s.ver)}</b> sur ${fm(s.du)}</span><b>${s.ok} sur ${s.n} à jour</b></div>${bar(s.util,s.du,'--ent')}<p class="mu sm" style="margin-top:8px">Tarif : homme ${fm(tarif(i).H)}, femme ${fm(tarif(i).F)}. Date limite : ${fd(limite(i))}.</p></div>
+  <input id="q" type="search" placeholder="Rechercher un membre" aria-label="Rechercher un membre" value="${esc(st.q)}" style="margin-bottom:10px">
+  ${chips('filtre',[['tous','Tous'],['non','Non payés'],['oui','Payés'],['H','Hommes'],['F','Femmes']],st.f)}</section>
+  <section>${l.map(m=>{const e=etat(m,i),r=reste(m,i);return`<div class="li">${av(m)}<button class="t" data-a="dlg" data-x="membre:${esc(m.id)}"><b>${esc(m.nom)}</b><span class="mu sm">${verse(m,i)?fm(verse(m,i))+' sur ':''}${fm(du(m,i))}</span></button>${e==='ok'||!peut?tag(e):(e==='attente'||e==='avenir'?'':tag(e))+`<button class="btn" style="padding:8px 12px" data-a="vite" data-x="${esc(m.id)}" aria-label="Encaisser ${esc(m.nom)}">${fm(r)}</button>`}</div>`}).join('')||'<p class="mu">Aucun membre ne correspond.</p>'}
+  ${ed('<p class="mu sm" style="margin-top:12px">Touchez le montant pour encaisser tout de suite. Touchez le nom pour un paiement partiel, une avance ou l’historique.</p>')}</section>
+  <div class="row">${ed(`<button class="btn2" data-a="dlg" data-x="payer">Paiement détaillé</button>`)}<button class="btn2" data-a="dlg" data-x="recap:${i}">Message pour la famille</button></div>`},
+
+depenses(){
+  const src={sortie:X.ops.filter(o=>o.sens==='sortie'),entree:X.ops.filter(o=>o.sens==='entree'),cot:X.cot,tout:[...X.cot,...X.ops],annule:[...D.cotisations,...D.operations].filter(o=>o.annule)}[st.fo];
+  let l=[...src].sort((a,b)=>String(b.date).localeCompare(String(a.date))||String(b.cree).localeCompare(String(a.cree)));
+  if(st.qo)l=l.filter(o=>norm([o.libelle,o.categorie,o.beneficiaire,o.note,o.mode,X.mb[o.membre]?.nom].join(' ')).includes(norm(st.qo)));
+  const vus=l.slice(0,st.plus);let k='';
+  return`<section><div class="row sp"><h2>Dépenses et mouvements</h2><b>Solde ${fm(solde())}</b></div>
+  ${ed(`<div class="row" style="margin:14px 0"><button class="btn" data-a="dlg" data-x="op:sortie">Ajouter une dépense</button><button class="btn2" data-a="dlg" data-x="op:entree">Autre entrée</button><button class="btn2" data-a="dlg" data-x="op:transfert">Transfert</button></div>`)}
+  <input id="qo" type="search" placeholder="Motif, catégorie, bénéficiaire" aria-label="Rechercher un mouvement" value="${esc(st.qo)}" style="margin:0 0 10px">
+  ${chips('filtreo',[['sortie','Dépenses'],['entree','Autres entrées'],['cot','Cotisations'],['tout','Tout'],['annule','Annulés']],st.fo)}</section>
+  <section>${vus.map(o=>{const m=String(o.date).slice(0,7);let h='';if(m!==k){k=m;const g=l.filter(x=>String(x.date).slice(0,7)===m),t=S(g,x=>x.membre&&x.mois?x.montant:signe(x));h=`<div class="row sp" style="padding-top:20px"><h3>${/^\d{4}-\d\d$/.test(m)?cap(ml(mi(m))):'Sans date'}</h3><b class="mu">${st.fo==='annule'?'':(t<0?'−':'+')+fm(Math.abs(t))}</b></div>`}return h+mouvement(o)}).join('')||`<div class="empty"><h3>${st.qo?'Aucun résultat':'Rien ici pour le moment'}</h3>${st.fo==='sortie'&&!st.qo?'<p>Chaque dépense garde son motif, sa catégorie, sa date, le bénéficiaire et le moyen de paiement.</p>':''}</div>`}
+  ${l.length>vus.length?`<button class="btn2" data-a="plus" style="margin-top:14px">Afficher la suite (${l.length-vus.length})</button>`:''}</section>`},
+
+stats(){return D.membres.length||X.ops.length?bilan():vide()},
+
+membres(){
+  if(!D.membres.length)return vide();
+  const c=Math.max(cur(),DEB),parti=m=>m.fin&&mi(m.fin)<c,l=tri(D.membres),q=k=>l.filter(m=>m.cat===k&&!parti(m)),b=k=>`<section><h2>${k==='H'?'Hommes':'Femmes'} <span class="mu">${q(k).length}</span></h2>${q(k).map(lig).join('')||'<p class="mu">Personne pour l’instant.</p>'}</section>`;
+  const lig=m=>`<div class="li">${av(m)}<button class="t" data-a="dlg" data-x="membre:${esc(m.id)}"><b>${esc(m.nom)}</b><span class="mu sm">${m.tel?esc(m.tel)+' · ':''}${fm(+tarif(c)[m.cat]||0)} par mois</span></button>${doit(m)?`<span class="tag retard">Doit ${fm(doit(m))}</span>`:tag('ok').replace('Payé','À jour')}</div>`;
+  const p=l.filter(parti),an=S(D.membres,m=>S([...Array(12)],(_,k)=>0)+S([...Array(12).keys()],k=>du(m,st.a*12+k)));
+  return`<section><div class="row sp"><h2>${pl(q('H').length+q('F').length,'membre')}</h2>${ed(`<div class="row"><button class="btn" data-a="dlg" data-x="fiche">Ajouter</button><button class="btn2" data-a="dlg" data-x="liste">Coller une liste</button></div>`)}</div><p class="mu" style="margin-top:10px">Cotisations prévues en ${st.a} : <b style="color:var(--ink)">${fm(an)}</b></p></section><div class="pair">${b('H')}${b('F')}</div>${p.length?`<section><h2>Anciens membres</h2>${p.map(lig).join('')}</section>`:''}`}
+};
+const vide=()=>`<div class="empty"><h2>Commencez par les membres</h2><p>Ajoutez chaque personne avec sa catégorie. Les cotisations de ${fm(tarif(DEB).H)} par homme et ${fm(tarif(DEB).F)} par femme sont calculées automatiquement à partir de janvier 2027.</p>${peut?'<div class="row"><button class="btn" data-a="dlg" data-x="fiche">Ajouter un membre</button><button class="btn2" data-a="dlg" data-x="liste">Coller une liste</button></div>':'<p>Le responsable de la caisse n’a encore inscrit personne.</p>'}</div>`;
+
+/* ---------- bilan ---------- */
+function calcul(a){
+  const c=cur(),mois=[...Array(12).keys()].map(k=>a*12+k),ech=mois.filter(i=>i<=c);
+  const lm=mois.map(i=>({i,...moisStat(i),...flux(i),H:moisStat(i,actifs(i).filter(m=>m.cat==='H')),F:moisStat(i,actifs(i).filter(m=>m.cat==='F'))}));
+  let s=soldeAvant(mois[0]);const report=s;for(const x of lm){s+=x.cot+x.ent-x.dep;x.solde=s}
+  const e=lm.filter(x=>x.i<=c),aj={du:S(e,x=>x.du),util:S(e,x=>x.util)};
+  const mb=D.membres.map(m=>{let d=0,v=0,ok=0,n=0,al=0,nb=0,rt=0,av=0;
+    for(const i of mois){const q=du(m,i);if(i>c){av+=verse(m,i);continue}if(!q)continue;d+=q;v+=Math.min(q,verse(m,i));const plein=!reste(m,i);if(plein)ok++;n++;if(depasse(i)&&!plein)rt+=reste(m,i);
+      if(plein||depasse(i)){nb++;if(plein){let t=0,q2=q;for(const p of [...X.par[m.id+'|'+i]].sort((x,y)=>String(x.date).localeCompare(String(y.date)))){t+=+p.montant;if(t>=q2){if(p.date<=limite(i))al++;break}}}}}
+    return{m,du:d,ver:v,ok,n,al,nb,rt,av}}).filter(x=>x.n||x.av);
+  const ks=[ms(mois[0]),ms(mois[11])],dans=x=>{const k=String(x.date).slice(0,7);return k>=ks[0]&&k<=ks[1]};
+  const dep=X.ops.filter(o=>o.sens==='sortie'&&dans(o)),ent=X.ops.filter(o=>o.sens==='entree'&&dans(o)),cot=X.cot.filter(dans);
+  const gr=(l,f)=>{const o={};for(const x of l){const k=f(x)||'Sans catégorie';(o[k]=o[k]||{k,n:0,t:0}).n++;o[k].t+=+x.montant||0}return Object.values(o).sort((x,y)=>y.t-x.t)};
+  const totDep=S(dep,o=>o.montant),nbE=Math.max(1,ech.length),moy=totDep/nbE;
+  const futur=mois.filter(i=>i>c).length,resteAn=S(lm,x=>x.du-x.util);
+  return{lm,e,aj,mb,dep,ent,cot,report,totDep,moy,futur,resteAn,ech,cats:gr(dep,o=>o.categorie),benef:gr(dep.filter(o=>o.beneficiaire),o=>o.beneficiaire),modes:gr(cot,o=>o.mode),duAn:S(lm,x=>x.du),verAn:S(lm,x=>x.ver),av:S(lm.filter(x=>x.i>c),x=>x.ver),rt:S(mb,x=>x.rt)}}
+const annees=()=>{const y=new Set([2027]);for(let a=2027;a<=Math.floor(cur()/12);a++)y.add(a);for(const c of X.cot)y.add(Math.floor(mi(c.mois)/12));for(const o of X.ops){const a=+String(o.date).slice(0,4);if(a>=2027)y.add(a)}y.add(st.a);return[...y].filter(a=>a>=2027&&a<2200).sort()};
+let B;
+function bilan(){
+  const a=st.a,b=B=calcul(a),hf=k=>{const l=b.e.map(x=>x[k]);return{du:S(l,x=>x.du),util:S(l,x=>x.util),n:b.mb.filter(x=>x.m.cat===k).length,an:S(b.lm,x=>x[k].du)}},H=hf('H'),F=hf('F');
+  const max=Math.max(1,...b.lm.map(x=>Math.max(x.du,x.ver))),mx2=Math.max(1,...b.lm.map(x=>Math.max(x.cot+x.ent,x.dep)));
+  const dff=b.ech.length?b.ech.at(-1)-a*12:0;if(st.sel==null||st.sel>11)st.sel=dff;if(st.sel2==null)st.sel2=dff;
+  const kp=(v,t)=>`<div><b>${v}</b><span>${t}</span></div>`;
+  const ent=S(b.cot,x=>x.montant)+S(b.ent,x=>x.montant),proj=solde()+b.resteAn-b.moy*b.futur;
+  const pts=[],me=b.e.filter(x=>x.du);
+  if(b.aj.du)pts.push(`${pc(b.aj.util,b.aj.du)} des cotisations échues sont encaissées, soit ${fm(b.aj.util)} sur ${fm(b.aj.du)}.`);
+  if(me.length>1){const t=[...me].sort((x,y)=>y.util/y.du-x.util/x.du);if(t[0].util/t[0].du!==t.at(-1).util/t.at(-1).du)pts.push(`Meilleur mois : ${ml(t[0].i)} (${pc(t[0].util,t[0].du)}). Mois le plus faible : ${ml(t.at(-1).i)} (${pc(t.at(-1).util,t.at(-1).du)}).`)}
+  if(H.du&&F.du)pts.push(`Recouvrement : ${pc(H.util,H.du)} chez les hommes, ${pc(F.util,F.du)} chez les femmes.`);
+  if(b.cats.length)pts.push(`Premier poste de dépense : ${esc(b.cats[0].k)}, ${fm(b.cats[0].t)} (${pc(b.cats[0].t,b.totDep)} des dépenses).`);
+  if(b.av)pts.push(`${fm(b.av)} ont été versés d’avance pour les mois à venir.`);
+  if(!b.ech.length)pts.push(`Aucune cotisation de ${a} n’est encore échue. Les taux apparaîtront au premier mois dû.`);
+  const TR={reste:(x,y)=>y.rt-x.rt||(y.du-y.ver)-(x.du-x.ver),taux:(x,y)=>(y.n?y.ok/y.n:0)-(x.n?x.ok/x.n:0),nom:()=>0};
+  const mb=tri(b.mb.map(x=>({...x,nom:x.m.nom}))).sort(TR[st.tri]);
+  const ou=MODES.map(k=>({k,t:S(X.cot.filter(c=>c.mode===k),c=>c.montant)+S(X.ops,o=>(o.mode===k?(o.sens==='entree'?+o.montant:-o.montant):0)+(o.sens==='transfert'&&o.vers===k?+o.montant:0))})).filter(x=>x.t);
+  const mo=Math.max(1,...ou.map(x=>Math.abs(x.t)));
+  const qui=Object.values(b.cot.reduce((o,c)=>{const k=c.parNom||'Inconnu';(o[k]=o[k]||{k,n:0,t:0}).n++;o[k].t+=+c.montant;return o},{})).sort((x,y)=>y.t-x.t);
+  const an=annees();
+  return`<section><h2>Bilan ${a}</h2>${chips('an',an.map(x=>[x,x]),a)}</section>
+  <section class="kpi">${kp(fm(solde()),'solde actuel')}${kp(pc(b.aj.util,b.aj.du),'taux de recouvrement à ce jour')}${kp(fm(b.rt),'en retard')}${kp(fm(b.totDep),'dépensés en '+a)}${kp(fm(b.verAn),'versés pour les mois de '+a)}${kp(fm(b.duAn),'attendus sur toute l’année')}${kp(fm(b.moy),'de dépenses par mois en moyenne')}${kp(ent?pc(b.totDep,ent):'—','des entrées de l’année dépensées')}</section>
+  ${pts.length?`<section><h2>À retenir</h2><ul class="pts">${pts.map(p=>`<li>${p}</li>`).join('')}</ul></section>`:''}
+  <section><h2>Cotisations attendues et versées</h2><div class="leg"><span><i style="background:var(--cot)"></i>Versé pour le mois</span><span><i style="background:var(--ln)"></i>Attendu</span></div>
+  <div class="cols">${b.lm.map((x,k)=>`<button data-a="sel" data-x="${k}" id="s1-${k}" aria-pressed="${k===st.sel}" aria-label="${ml(x.i)}"><i style="height:${x.du/max*100}%;overflow:hidden"><i style="height:${x.du?Math.min(100,x.ver/x.du*100):0}%"></i></i></button>`).join('')}</div><div class="ax">${MC.map(x=>`<span>${x[0]}</span>`).join('')}</div><p class="cap" id="cap1">${cap1()}</p></section>
+  <div class="pair"><section><h2>Hommes et femmes</h2>${[['H','Hommes',H,'--h'],['F','Femmes',F,'--f']].map(([k,n,x,c])=>`<div class="hb"><b>${n}, ${pl(x.n,'membre')}</b><b>${pc(x.util,x.du)}</b>${bar(x.util,x.du,c)}<span class="mu sm" style="grid-column:1/-1">${fm(x.util)} versés sur ${fm(x.du)} échus, reste ${fm(x.du-x.util)}. Prévu sur l’année : ${fm(x.an)}.</span></div>`).join('')}</section>
+  <section><h2>Où se trouve l’argent</h2>${ou.map(x=>`<div class="hb"><b>${esc(x.k)}</b><span>${fm(x.t)}</span>${bar(Math.max(0,x.t),mo,'--ent')}</div>`).join('')||'<p class="mu">Aucun mouvement enregistré.</p>'}</section></div>
+  <section><h2>Entrées et dépenses par mois</h2><div class="leg"><span><i style="background:var(--ent)"></i>Entrées reçues</span><span><i style="background:var(--dep)"></i>Dépenses</span></div>
+  <div class="cols">${b.lm.map((x,k)=>`<button data-a="sel2" data-x="${k}" id="s2-${k}" aria-pressed="${k===st.sel2}" aria-label="${ml(x.i)}"><i style="background:var(--ent);height:${(x.cot+x.ent)/mx2*100}%"></i><i style="background:var(--dep);height:${x.dep/mx2*100}%"></i></button>`).join('')}</div><div class="ax">${MC.map(x=>`<span>${x[0]}</span>`).join('')}</div><p class="cap" id="cap2">${cap2()}</p></section>
+  <section><h2>Évolution du solde</h2><svg class="ch" id="ch" role="img" aria-label="Solde à la fin de chaque mois"></svg><p class="cap" id="cap3"></p></section>
+  <div class="pair"><section><h2>Dépenses par catégorie</h2>${b.cats.map(x=>`<div class="hb"><b>${esc(x.k)}</b><span>${fm(x.t)}, ${pc(x.t,b.totDep)}</span>${bar(x.t,b.cats[0].t,'--dep')}<span class="mu sm" style="grid-column:1/-1">${pl(x.n,'dépense')}, ${fm(x.t/x.n)} en moyenne</span></div>`).join('')||'<p class="mu">Aucune dépense en '+a+'.</p>'}</section>
+  <section><h2>Plus grosses dépenses</h2>${[...b.dep].sort((x,y)=>y.montant-x.montant).slice(0,5).map(mouvement).join('')||'<p class="mu">Aucune dépense en '+a+'.</p>'}${b.benef.length?`<h3 style="margin:22px 0 8px">Par bénéficiaire</h3>${b.benef.slice(0,6).map(x=>`<div class="row sp" style="padding:5px 0"><span>${esc(x.k)}</span><b>${fm(x.t)}</b></div>`).join('')}`:''}</section></div>
+  <section><h2>Moyens de paiement des cotisations</h2>${b.modes.map(x=>`<div class="hb"><b>${esc(x.k)}</b><span>${fm(x.t)}, ${pc(x.t,S(b.modes,y=>y.t))}</span>${bar(x.t,b.modes[0].t)}</div>`).join('')||'<p class="mu">Aucun versement daté de '+a+'.</p>'}</section>
+  <section><h2>Qui a encaissé</h2><p class="mu" style="margin-bottom:12px">Cotisations reçues en ${a}, selon la personne qui les a enregistrées.</p>${qui.map(x=>`<div class="hb"><b>${esc(x.k)}</b><span>${fm(x.t)}</span>${bar(x.t,qui[0].t,'--ent')}<span class="mu sm" style="grid-column:1/-1">${pl(x.n,'versement')}</span></div>`).join('')||'<p class="mu">Aucun versement daté de '+a+'.</p>'}</section>
+  <section><h2>Tableau de l’année</h2><p class="leg"><span>✓ payé</span><span>½ partiel</span><span>! en retard</span><span>· à payer</span><span>– non dû</span></p><div class="scroll"><table class="gr"><thead><tr><th>Membre</th>${MC.map(x=>`<th>${x}</th>`).join('')}</tr></thead><tbody>${tri(D.membres).filter(m=>b.lm.some(x=>du(m,x.i)||verse(m,x.i))).map(m=>`<tr><td>${esc(m.nom)}</td>${b.lm.map(x=>{const e=etat(m,x.i);return`<td><span class="c-${e}" title="${ml(x.i)} : ${ETAT[e]}">${SIG[e]}</span></td>`}).join('')}</tr>`).join('')}</tbody></table></div></section>
+  <section><h2>Assiduité des membres</h2><p class="mu" style="margin-bottom:10px">Mois échus de ${a}. « À l’heure » compte les mois réglés en entier avant la date limite.</p>${chips('tri',[['reste','Plus gros retards'],['taux','Plus assidus'],['nom','Alphabétique']],st.tri)}
+  <div class="scroll"><table><thead><tr><th>Membre</th><th>Mois payés</th><th>Versé</th><th>Reste</th><th>En retard</th><th>À l’heure</th><th>Avance</th></tr></thead><tbody>${mb.map(x=>`<tr><td>${esc(x.m.nom)}</td><td>${x.ok} / ${x.n}</td><td>${fm(x.ver)}</td><td>${fm(x.du-x.ver)}</td><td>${x.rt?`<span class="tag retard">${fm(x.rt)}</span>`:'0'}</td><td>${pc(x.al,x.nb)}</td><td>${x.av?fm(x.av):'0'}</td></tr>`).join('')}</tbody></table></div></section>
+  <section><h2>Détail mois par mois</h2><div class="scroll"><table><thead><tr><th>Mois</th><th>Attendu</th><th>Versé pour<br>le mois</th><th>Taux</th><th>Hommes<br>à jour</th><th>Femmes<br>à jour</th><th>Entrées<br>reçues</th><th>Dépenses</th><th>Solde<br>fin de mois</th></tr></thead><tbody>${b.report?`<tr><td>Report</td><td></td><td></td><td></td><td></td><td></td><td></td><td></td><td>${fm(b.report)}</td></tr>`:''}${b.lm.map(x=>`<tr><td>${cap(M[x.i%12])}</td><td>${fm(x.du)}</td><td>${fm(x.ver)}</td><td>${pc(x.util,x.du)}</td><td>${x.H.ok} / ${x.H.n}</td><td>${x.F.ok} / ${x.F.n}</td><td>${fm(x.cot+x.ent)}</td><td>${fm(x.dep)}</td><td>${x.i<=cur()||x.cot+x.ent+x.dep?fm(x.solde):''}</td></tr>`).join('')}</tbody><tfoot><tr><td>Total</td><td>${fm(b.duAn)}</td><td>${fm(b.verAn)}</td><td>${pc(S(b.lm,x=>x.util),b.duAn)}</td><td></td><td></td><td>${fm(S(b.lm,x=>x.cot+x.ent))}</td><td>${fm(b.totDep)}</td><td></td></tr></tfoot></table></div><p class="mu sm" style="margin-top:10px">« Versé pour le mois » suit le mois réglé. « Entrées reçues » suit la date où l’argent est arrivé, avances et autres entrées comprises.</p></section>
+  ${an.length>1?`<section><h2>Comparaison des années</h2><div class="scroll"><table><thead><tr><th>Année</th><th>Attendu</th><th>Versé</th><th>Taux</th><th>Dépenses</th></tr></thead><tbody>${an.map(y=>{const z=calcul(y);return`<tr><td>${y}</td><td>${fm(z.duAn)}</td><td>${fm(z.verAn)}</td><td>${pc(S(z.lm,x=>x.util),z.duAn)}</td><td>${fm(z.totDep)}</td></tr>`}).join('')}</tbody></table></div></section>`:''}
+  ${a>=Math.floor(cur()/12)&&a<=Math.max(2027,Math.floor(cur()/12))?`<section class="empty"><h2>Solde estimé fin ${a}</h2><p class="big" style="font-size:38px;margin:10px 0">${fm(proj)}</p><p style="margin-bottom:0">Solde actuel de ${fm(solde())}, plus ${fm(b.resteAn)} de cotisations restant à recevoir pour ${a}, moins ${fm(b.moy)} de dépenses moyennes sur ${b.futur} mois à venir. L’estimation suppose que tout le monde paie.</p></section>`:''}
+  <section><h2>Exporter</h2><div class="row"><button class="btn2" data-a="csv" data-x="mouv">Mouvements (Excel, CSV)</button><button class="btn2" data-a="csv" data-x="annee">Tableau ${a} (Excel, CSV)</button><button class="btn2" data-a="dlg" data-x="bilantxt">Résumé à partager</button></div></section>`}
+const cap1=()=>{const x=B.lm[st.sel];return`<b>${cap(ml(x.i))}</b> : ${fm(x.ver)} versés sur ${fm(x.du)} (${pc(x.util,x.du)}). À jour : ${x.ok} sur ${pl(x.n,'membre')}.`};
+const cap2=()=>{const x=B.lm[st.sel2];return`<b>${cap(ml(x.i))}</b> : ${fm(x.cot)} de cotisations, ${fm(x.ent)} d’autres entrées, ${fm(x.dep)} de dépenses. Résultat : ${fm(x.cot+x.ent-x.dep)}.`};
+function courbe(){const e=$('ch');if(!e||!B)return;const w=e.clientWidth,h=210,g=8,bas=26,ht=24;
+  const l=B.lm.filter(x=>x.i<=cur()||x.cot+x.ent+x.dep);const der=l.length?l.at(-1).i:-1,p=B.lm.filter(x=>x.i<=der);
+  if(!p.length){e.style.height='0';$('cap3').textContent=B.report?`Solde reporté au 1er janvier ${st.a} : ${fm(B.report)}.`:'La courbe apparaîtra avec les premiers mouvements de l’année.';return}
+  e.style.height=h+'px';const v=[0,...p.map(x=>x.solde)],a=Math.min(...v),z=Math.max(...v,1),X0=k=>g+16+k*(w-2*g-32)/11,Y=n=>ht+(z-n)/(z-a)*(h-bas-ht);
+  const pts=p.map((x,k)=>[X0(k),Y(x.solde)]);
+  e.innerHTML=`<text x="${g}" y="14">${fm(z)}</text><line x1="0" x2="${w}" y1="${ht}" y2="${ht}" stroke="var(--ln)"/><line x1="0" x2="${w}" y1="${Y(0)}" y2="${Y(0)}" stroke="var(--mu)"/><path d="M${pts[0][0]},${Y(0)}L${pts.map(q=>q.join()).join('L')}L${pts.at(-1)[0]},${Y(0)}Z" fill="var(--cot)" opacity=".12"/><path d="M${pts.map(q=>q.join()).join('L')}" fill="none" stroke="var(--cot)" stroke-width="2"/>${pts.map(q=>`<circle cx="${q[0]}" cy="${q[1]}" r="4" fill="var(--cot)" stroke="var(--bg)" stroke-width="2"/>`).join('')}${MC.map((m,k)=>`<text x="${X0(k)}" y="${h-6}" text-anchor="middle">${w<520?m[0]:m}</text>`).join('')}<line id="cur" y1="${ht}" y2="${h-bas}" stroke="var(--ink)" stroke-dasharray="3 3"/>`;
+  const voir=k=>{k=Math.max(0,Math.min(p.length-1,k));$('cur').setAttribute('x1',X0(k));$('cur').setAttribute('x2',X0(k));$('cap3').innerHTML=`<b>Fin ${ml(p[k].i)}</b> : ${fm(p[k].solde)} en caisse.`};voir(p.length-1);
+  e.onpointermove=e.onpointerdown=ev=>voir(Math.round((ev.clientX-e.getBoundingClientRect().left-g-16)/((w-2*g-32)/11)))}
+const roCourbe=new ResizeObserver(()=>courbe());
+
+/* ---------- fenêtres ---------- */
+const tete=t=>`<div class="dh"><h2 id="dt">${esc(t)}</h2><button type="button" data-a="fermer" aria-label="Fermer">×</button></div>`;
+const seg=(n,l,v)=>`<div class="seg">${l.map(([k,t],j)=>`<label><input type="radio" name="${n}" id="f-${n}-${j}" value="${k}" ${k===v?'checked':''}><span>${t}</span></label>`).join('')}</div>`;
+const sel=(id,l,v)=>`<select id="${id}">${l.map(o=>{const[k,t]=Array.isArray(o)?o:[o,o];return`<option value="${esc(k)}" ${k==v?'selected':''}>${esc(t)}</option>`}).join('')}</select>`;
+const optMois=(de,n)=>[...Array(n)].map((_,k)=>[ms(de+k),cap(ml(de+k))]);
+const mont=(v='')=>`<label>Montant (F CFA)<input id="f-montant" inputmode="numeric" autocomplete="off" value="${v?fn(v):''}"></label>`;
+const modeDef=()=>pref('mode')||'Espèces';
+const rad=n=>document.querySelector(`#dlg [name=${n}]:checked`)?.value;
+const val=i=>$('f-'+i)?.value.trim()??'';
+const E=()=>'<div class="err" id="err" hidden></div>';
+const erreur=t=>{$('err').textContent=t;$('err').hidden=false;$('err').scrollIntoView({block:'nearest'});return false};
+const dateOk=d=>/^20\d\d-\d\d-\d\d$/.test(d);
+const trace=o=>`<p class="mu sm">${o.ref?'Référence : '+esc(o.ref)+'. ':''}Enregistré par ${esc(o.parNom||'inconnu')}${o.majNom?', modifié par '+esc(o.majNom):''}.</p>`;
+const champRef=v=>`<label>Référence Wave ou Orange Money (facultatif)<input id="f-ref" autocomplete="off" autocapitalize="characters" value="${esc(v)}"></label>`;
+/* une même transaction ne doit pas être comptée deux fois */
+const refPrise=(r,sauf)=>r&&[...X.cot,...X.ops].find(o=>o.ref&&norm(o.ref)===norm(r)&&o.id!==sauf);
+/* chaque fenêtre : {h: html, ok: fonction d'enregistrement, on: réaction à la saisie} */
+const W={
+fiche(id){const m=X.mb[id]||{},n=mi(m.debut||'2027-01');return{h:tete(m.id?'Modifier la fiche':'Nouveau membre')+`<label>Nom complet<input id="f-nom" autocomplete="off" value="${esc(m.nom)}"></label>${seg('cat',[['H','Homme<br>'+fm(tarif(Math.max(cur(),DEB)).H)],['F','Femme<br>'+fm(tarif(Math.max(cur(),DEB)).F)]],m.cat)}
+  <label>Téléphone (facultatif)<input id="f-tel" inputmode="tel" autocomplete="off" value="${esc(m.tel)}"></label><div class="two"><label>Cotise à partir de${sel('f-debut',optMois(DEB,Math.max(48,n-DEB+12)),m.debut||'2027-01')}</label><label>Dernier mois dû${sel('f-fin',[['','Sans fin'],...optMois(DEB,Math.max(48,cur()-DEB+24))],m.fin||'')}</label></div>
+  <label>Note (facultatif)<input id="f-note" autocomplete="off" value="${esc(m.note)}"></label>${E()}<button class="btn">${m.id?'Enregistrer':'Ajouter'}</button>${m.id&&chef()?`<button type="button" class="lnk" data-a="supmembre" data-x="${esc(m.id)}">Supprimer cette fiche</button>`:''}`,
+  async ok(){const nom=val('nom'),cat=rad('cat'),debut=val('debut'),fin=val('fin');if(!nom)return erreur('Indiquez le nom.');if(!cat)return erreur('Choisissez homme ou femme.');if(fin&&mi(fin)<mi(debut))return erreur('Le dernier mois dû précède le premier mois.');
+    if(D.membres.some(x=>x.id!==m.id&&norm(x.nom)===norm(nom)))return erreur('Un membre porte déjà ce nom. Ajoutez un surnom pour les distinguer.');
+    const d={nom,cat,tel:val('tel'),debut,fin,note:val('note')};return faire([m.id?{c:'membres',id:m.id,op:'upd',data:d}:{c:'membres',id:nid(),data:{...d,exempt:[],cree:now()}}],m.id?'Fiche modifiée':nom+' ajouté à la caisse')}}},
+liste(){return{h:tete('Coller une liste')+`<p>Une personne par ligne, avec H ou F à la fin, puis le téléphone si vous l’avez.</p><p class="note">Prénom Nom, H<br>Prénom Nom, F, 77 000 00 00</p><label>Liste des membres<textarea id="f-liste" rows="8"></textarea></label><div id="apercu" class="sm mu"></div>${E()}<button class="btn">Ajouter ces membres</button>`,
+  on(){const l=lire(val('liste'));$('apercu').textContent=l.ok.length||l.ko.length?`Reconnus : ${pl(l.ok.length,'membre')}, ${l.ok.filter(x=>x.cat==='H').length} hommes et ${l.ok.filter(x=>x.cat==='F').length} femmes.${l.ko.length?' À corriger : '+l.ko.join(' | '):''}`:''},
+  async ok(){const l=lire(val('liste'));if(l.ko.length)return erreur('Lignes à corriger (catégorie manquante ou nom déjà présent) : '+l.ko.join(' | '));if(!l.ok.length)return erreur('La liste est vide.');return faire(l.ok.map(x=>({c:'membres',id:nid(),data:{...x,debut:'2027-01',fin:'',note:'',exempt:[],cree:now()}})),'Ajout terminé : '+pl(l.ok.length,'membre'))}}},
+membre(id){const m=X.mb[id];if(!m)return null;const a=st.a,r=retards(m),l=D.cotisations.filter(c=>c.membre===id).sort((x,y)=>String(y.date).localeCompare(String(x.date))||String(y.mois).localeCompare(String(x.mois))),t=S(l.filter(c=>!c.annule),c=>c.montant);
+  return{v:1,h:tete(m.nom)+`<p class="mu">${m.cat==='H'?'Homme':'Femme'}, cotise depuis ${ml(mi(m.debut))}${m.fin?' jusqu’à '+ml(mi(m.fin)):''}${m.tel?' · '+esc(m.tel):''}${m.note?'<br>'+esc(m.note):''}</p>
+  <div class="two"><div><b style="font-size:24px">${fm(t)}</b><br><span class="mu sm">versés au total</span></div><div><b style="font-size:24px">${fm(doit(m))}</b><br><span class="mu sm">en retard</span></div></div>
+  ${ed(`<div class="row"><button class="btn" data-a="dlg" data-x="payer:${esc(id)}">Encaisser</button><button class="btn2" data-a="dlg" data-x="fiche:${esc(id)}">Modifier la fiche</button><button class="btn2" data-a="dlg" data-x="relance:${esc(id)}">${r.length?'Relancer':'Message'}</button></div>`)}
+  <div class="mois"><button data-a="anm" data-x="-1" aria-label="Année précédente">‹</button><h3>${a}</h3><button data-a="anm" data-x="1" aria-label="Année suivante">›</button></div>
+  <div class="cal">${M.map((n,k)=>{const i=a*12+k,e=etat(m,i);return`<button class="c-${e}" data-a="dlg" data-x="case:${esc(id)}:${i}">${cap(n)}<small>${e==='partiel'?fn(verse(m,i))+' / '+fn(du(m,i)):ETAT[e]}</small></button>`}).join('')}</div>
+  <h3>Versements</h3><div>${l.slice(0,60).map(c=>mouvement(c)).join('').replaceAll(`<b style="">${esc(m.nom)}</b>`,'')||'<p class="mu">Aucun versement.</p>'}</div>`}},
+case(id,i){const m=X.mb[id];i=+i;if(!m)return null;const e=etat(m,i),ex=(m.exempt||[]).includes(ms(i)),l=X.par[id+'|'+i]||[];
+  return{v:1,h:tete(cap(ml(i)))+`<p>${esc(m.nom)} : ${ETAT[e].toLowerCase()}${du(m,i)?`, ${fm(verse(m,i))} versés sur ${fm(du(m,i))}`:''}${ex?' (dispensé)':''}.</p>${l.map(mouvement).join('')}
+  ${ed(`<div class="row">${reste(m,i)?`<button class="btn" data-a="dlg" data-x="payer:${esc(id)}:${i}">Encaisser</button>`:''}${ex||(du(m,i)&&!verse(m,i))?`<button class="btn2" data-a="exempt" data-x="${esc(id)}:${i}">${ex?'Annuler la dispense':'Dispenser de ce mois'}</button>`:''}</div>`)}<button class="lnk" data-a="dlg" data-x="membre:${esc(id)}">Retour à la fiche</button>`}},
+payer(id,i){if(!D.membres.length)return W.fiche();const c=Math.max(cur(),DEB),lm=tri(D.membres),m0=X.mb[id]||null,maj=m=>{if(!m)return;const k=i?+i:premierDu(m);if(k!=null){if(!$('f-mois').querySelector(`[value="${ms(k)}"]`))$('f-mois').add(new Option(cap(ml(k)),ms(k)));$('f-mois').value=ms(k);$('f-montant').value=fn(reste(m,k))}};
+  const plan=()=>{const m=X.mb[val('membre')],s=num(val('montant'));return m&&s?repartir(m,mi(val('mois')),s):null};
+  const dire=()=>{const p=plan(),e=$('apercu');e.hidden=!p;if(!p)return;e.innerHTML=p.l.length?'Ce versement règle : '+p.l.map(x=>`${ml(x.i)} (${fm(x.x)})`).join(', ')+'.'+(p.trop?` <b>${fm(p.trop)} dépassent ce qui est dû.</b>`:''):'<b>Rien n’est dû à partir de ce mois.</b>'};
+  return{h:tete('Encaisser une cotisation')+`<label>Membre${sel('f-membre',[['','Choisir'],...lm.map(m=>[m.id,m.nom])],id||'')}</label><div class="two">${mont()}<label>À partir de${sel('f-mois',optMois(DEB,Math.max(24,c-DEB+24)),ms(c))}</label></div>
+  <div class="chips">${[1,2,3,6,12].map(n=>`<button type="button" data-a="nbmois" data-x="${n}">${n} mois</button>`).join('')}</div><div class="note" id="apercu" hidden></div>
+  <div class="two"><label>Reçu le<input id="f-date" type="date" value="${auj()}"></label><label>Moyen${sel('f-mode',MODES,modeDef())}</label></div>${champRef('')}<label>Note (facultatif)<input id="f-note" autocomplete="off"></label>${E()}<button class="btn">Enregistrer le versement</button>`,
+  init(){maj(m0);dire()},on(e){if(e.target.id==='f-membre'){i=null;maj(X.mb[val('membre')])}dire()},dire,
+  async ok(){const m=X.mb[val('membre')],p=plan(),d=val('date');if(!m)return erreur('Choisissez un membre.');if(!p)return erreur('Indiquez le montant reçu.');if(!p.l.length)return erreur('Rien n’est dû à partir de ce mois.');if(p.trop)return erreur(`${fm(p.trop)} dépassent ce qui est dû. Réduisez le montant ou enregistrez le surplus dans « Autre entrée ».`);if(!dateOk(d))return erreur('Indiquez la date.');if(d>auj())return erreur('La date est dans le futur.');
+    {const q=refPrise(val('ref'));if(q)return erreur('Cette référence est déjà enregistrée, le '+fd(q.date)+' pour '+fm(q.montant)+'.')}pref('mode',val('mode'));const recu=nid();return faire(p.l.map(x=>({c:'cotisations',id:nid(),data:{membre:m.id,mois:ms(x.i),montant:x.x,date:d,mode:val('mode'),ref:val('ref'),note:val('note'),recu,cree:now()}})),`${fm(S(p.l,x=>x.x))} reçus de ${m.nom}`,'Reçu',()=>ouvrir('recu:'+recu))}}},
+recu(r){const l=D.cotisations.filter(c=>c.recu===r&&!c.annule).sort((a,b)=>mi(a.mois)-mi(b.mois));if(!l.length)return null;const m=X.mb[l[0].membre]||{nom:'Ancien membre'};return W.texte('Reçu',`${nomC()}\nReçu de ${m.nom} : ${fm(S(l,c=>c.montant))}\nPour : ${listeMois(l.map(c=>mi(c.mois)))}\nDate : ${fd(l[0].date)}, ${l[0].mode}\n${m.id&&doit(m)?'Reste en retard : '+fm(doit(m)):'Vous êtes à jour. Merci.'}`,m.tel)},
+relance(id){const m=X.mb[id];if(!m)return null;const r=retards(m);return W.texte(r.length?'Relance':'Message',r.length?`Bonjour ${m.nom}, petit rappel pour la caisse de la famille : il reste ${fm(doit(m))} à régler (${listeMois(r)}). Tu peux payer en plusieurs fois si besoin. Merci.${payer()}`:`Bonjour ${m.nom}, tes cotisations à la caisse de la famille sont à jour. Merci.`,m.tel)},
+recap(i){i=+i;const l=tri(actifs(i)),s=moisStat(i),f=flux(i),non=l.filter(m=>reste(m,i));
+  const txt=n=>`*${nomC()}, ${ml(i)}*\nCotisations : ${fm(s.ver)} sur ${fm(s.du)} (${pc(s.util,s.du)})\nÀ jour : ${s.ok} membres sur ${s.n}\n${l.filter(m=>!reste(m,i)).map(m=>'- '+m.nom).join('\n')}${n&&non.length?`\nEn attente :\n${non.map(m=>`- ${m.nom} (${fm(reste(m,i))})`).join('\n')}`:''}\nDépenses du mois : ${fm(f.dep)}\nSolde de la caisse au ${fd(auj())} : ${fm(solde())}`.replace(/\n\n/g,'\n')+(non.length?payer():'');
+  const w=W.texte('Message pour la famille',txt(false));w.h=w.h.replace('<!--opt-->','<label class="ck"><input type="checkbox" id="f-noms">Citer les membres en attente</label>');w.on=()=>{const t=txt($('f-noms').checked);$('txt').textContent=t;$('wa').href='https://wa.me/?text='+encodeURIComponent(t)};return w},
+bilantxt(){const b=calcul(st.a);return W.texte('Résumé '+st.a,`*${nomC()}, bilan ${st.a}*\nSolde actuel : ${fm(solde())}\nCotisations échues : ${fm(b.aj.util)} sur ${fm(b.aj.du)} (${pc(b.aj.util,b.aj.du)})\nEn retard : ${fm(b.rt)}\nVersé d’avance : ${fm(b.av)}\nDépenses : ${fm(b.totDep)}${b.cats.map(c=>`\n- ${c.k} : ${fm(c.t)}`).join('')}\nArrêté au ${fd(auj())}`)},
+texte(t,x,tel){let n=String(tel||'').replace(/\D/g,'').replace(/^00/,'');if(n.length===9)n='221'+n;return{v:1,h:tete(t)+`<pre id="txt">${esc(x)}</pre><!--opt--><div class="row"><button class="btn" data-a="copier">Copier</button><a class="btn2" id="wa" target="_blank" rel="noopener" href="https://wa.me/${n}?text=${encodeURIComponent(x)}">Ouvrir dans WhatsApp</a></div>`}},
+cot(id){const c=D.cotisations.find(x=>x.id===id);if(!c)return null;const m=X.mb[c.membre];if(!peut||c.annule)return{v:1,h:tete('Cotisation')+`<p>${esc(m?.nom||'Ancien membre')}, ${ml(mi(c.mois))} : ${fm(c.montant)}, reçus le ${fd(c.date)} (${esc(c.mode)}).${c.note?' '+esc(c.note):''}</p>${trace(c)}${c.annule?`<p class="note">Annulée le ${fd(String(c.annule).slice(0,10))}.</p>${ed(`<button class="btn2" data-a="retablir" data-x="cotisations:${esc(id)}">Rétablir</button>`)}`:''}`};
+  return{h:tete('Modifier la cotisation')+`<p>${esc(m?.nom||'Ancien membre')}, ${ml(mi(c.mois))}</p>${trace(c)}<div class="two">${mont(c.montant)}<label>Reçu le<input id="f-date" type="date" value="${esc(c.date)}"></label></div><label>Moyen${sel('f-mode',MODES,c.mode)}</label>${champRef(c.ref)}<label>Note<input id="f-note" value="${esc(c.note)}"></label>${E()}<button class="btn">Enregistrer</button><div class="row sp">${c.recu?`<button type="button" class="lnk" data-a="dlg" data-x="recu:${esc(c.recu)}">Voir le reçu</button>`:''}<button type="button" class="lnk" data-a="annuler" data-x="cotisations:${esc(id)}">Annuler ce versement</button></div>`,
+  async ok(){const s=num(val('montant')),i=mi(c.mois),d=val('date');if(!s)return erreur('Indiquez le montant.');if(m&&s>c.montant&&s-c.montant>reste(m,i))return erreur('Ce montant dépasse la cotisation du mois. Enregistrez le reste comme un nouveau versement.');if(!dateOk(d)||d>auj())return erreur('Vérifiez la date.');return faire([{c:'cotisations',id,op:'upd',data:{montant:s,date:d,mode:val('mode'),ref:val('ref'),note:val('note'),maj:now()}}],'Cotisation modifiée')}}},
+op(id){const o=D.operations.find(x=>x.id===id),s=o?.sens||id;if(!['sortie','entree','transfert'].includes(s))return null;const T={sortie:'dépense',entree:'autre entrée',transfert:'transfert'}[s];
+  if(o&&(!peut||o.annule))return{v:1,h:tete(o.libelle||cap(T))+`<p>${fm(o.montant)}, le ${fd(o.date)}, ${esc([o.categorie,o.mode,o.beneficiaire,o.note].filter(Boolean).join(', '))}</p>${trace(o)}${o.annule?`<p class="note">Annulé le ${fd(String(o.annule).slice(0,10))}.</p>${ed(`<button class="btn2" data-a="retablir" data-x="operations:${esc(id)}">Rétablir</button>`)}`:''}`};
+  const cats=s==='sortie'?[...new Set([...CATS,...X.ops.filter(x=>x.sens==='sortie').map(x=>x.categorie).filter(Boolean)])]:['Don','Solde de départ','Contribution exceptionnelle','Remboursement'];
+  return{h:tete(o?'Modifier':s==='sortie'?'Nouvelle dépense':s==='entree'?'Autre entrée d’argent':'Transfert entre moyens')+(s==='transfert'?'<p class="mu">Par exemple un retrait Wave remis en espèces. Le solde total ne change pas.</p>':`<label>${s==='sortie'?'Motif de la dépense':'Origine de l’argent'}<input id="f-libelle" autocomplete="off" value="${esc(o?.libelle)}"></label>`)+`<div class="two">${mont(o?.montant)}<label>Date<input id="f-date" type="date" value="${esc(o?.date||auj())}"></label></div>
+  ${s==='transfert'?`<div class="two"><label>De${sel('f-mode',MODES,o?.mode||'Wave')}</label><label>Vers${sel('f-vers',MODES,o?.vers||'Espèces')}</label></div>`:`<label>Catégorie<input id="f-categorie" autocomplete="off" placeholder="Choisir ou écrire" value="${esc(o?.categorie)}"></label><div class="chips">${cats.map(c=>`<button type="button" data-a="cat" data-x="${esc(c)}">${esc(c)}</button>`).join('')}</div><div class="two"><label>${s==='sortie'?'Bénéficiaire':'Donateur'}<input id="f-beneficiaire" autocomplete="off" placeholder="Facultatif" value="${esc(o?.beneficiaire)}"></label><label>Moyen${sel('f-mode',MODES,o?.mode||modeDef())}</label></div>`}
+  ${champRef(o?.ref)}<label>Note (facultatif)<input id="f-note" autocomplete="off" value="${esc(o?.note)}"></label><div class="note" id="apercu" hidden></div>${E()}<button class="btn">Enregistrer</button>${o?`<button type="button" class="lnk" data-a="annuler" data-x="operations:${esc(id)}">Annuler cette opération</button>`:''}`,
+  on(){if(s!=='sortie')return;const r=solde()+(o?+o.montant:0)-num(val('montant'));$('apercu').hidden=!num(val('montant'));$('apercu').innerHTML=r<0?`<b>Attention : cette dépense dépasse le solde de ${fm(-r)}.</b>`:`Solde après cette dépense : ${fm(r)}.`},
+  async ok(){const n=num(val('montant')),d=val('date'),b=s==='transfert';if(!b&&!val('libelle'))return erreur(s==='sortie'?'Indiquez le motif.':'Indiquez l’origine.');if(!n)return erreur('Indiquez le montant.');if(!dateOk(d)||d>auj())return erreur('Vérifiez la date.');if(s==='sortie'&&!val('categorie'))return erreur('Choisissez une catégorie : elle sert aux statistiques.');if(b&&val('mode')===val('vers'))return erreur('Choisissez deux moyens différents.');
+    {const q=refPrise(val('ref'),id);if(q&&!q.recu)return erreur('Cette référence est déjà enregistrée, le '+fd(q.date)+' pour '+fm(q.montant)+'.')}const x={sens:s,libelle:b?'Transfert':val('libelle'),montant:n,date:d,categorie:b?'':val('categorie'),beneficiaire:b?'':val('beneficiaire'),mode:val('mode'),vers:b?val('vers'):'',ref:val('ref'),note:val('note')};return faire([o?{c:'operations',id,op:'upd',data:{...x,maj:now()}}:{c:'operations',id:nid(),data:{...x,cree:now()}}],cap(T)+(s==='transfert'?' enregistré':' enregistrée'))}}},
+reglages(){const g=D.reglages;return{h:tete('Réglages')+`<p>${esc(moi.nom)}, ${ROLES[moi.role].toLowerCase()}<br><span class="mu sm">${esc(moi.email)}</span></p><div class="row">${chef()?'<button type="button" class="btn2" data-a="dlg" data-x="comptes">Gérer les comptes</button>':''}<button type="button" class="btn2" data-a="dlg" data-x="mdp">Mot de passe</button><button type="button" class="btn2" data-a="sortir">Se déconnecter</button></div>`+(chef()?`<label>Nom de la caisse<input id="f-nomc" value="${esc(nomC())}"></label><label>Jour limite de paiement dans le mois${sel('f-limite',[[31,'Fin du mois'],...[5,10,15,20,25].map(n=>[n,'Le '+n])],g.limite||31)}</label>
+  <h3>Numéros pour recevoir les cotisations</h3><p class="mu sm">Ils sont ajoutés aux relances et au message du mois. L’argent arrive directement sur ces comptes ; il reste à l’enregistrer ici avec sa référence.</p><div class="two"><label>Wave<input id="f-wave" inputmode="tel" autocomplete="off" value="${esc(g.wave)}"></label><label>Orange Money<input id="f-om" inputmode="tel" autocomplete="off" value="${esc(g.om)}"></label></div><label>Nom du titulaire<input id="f-titulaire" autocomplete="off" value="${esc(g.titulaire)}"></label>
+  <h3>Tarifs</h3>${X.tar.map((t,k)=>`<div class="row sp"><span>Depuis ${ml(mi(t.de))} : homme ${fm(t.H)}, femme ${fm(t.F)}</span>${k?`<button type="button" class="lnk" data-a="suptarif" data-x="${esc(t.de)}">Retirer</button>`:''}</div>`).join('')}
+  <details><summary style="min-height:44px;font-weight:600;cursor:pointer">Changer le tarif à partir d’un mois</summary><div class="two" style="margin-top:8px"><label>Homme<input id="f-th" inputmode="numeric" placeholder="2 000"></label><label>Femme<input id="f-tf" inputmode="numeric" placeholder="1 000"></label></div><label style="margin-top:12px">À partir de${sel('f-tde',optMois(DEB,Math.max(36,cur()-DEB+24)),ms(Math.max(cur(),DEB)))}</label><p class="mu sm" style="margin-top:8px">Les mois précédents gardent leur ancien tarif.</p></details>${E()}<button class="btn">Enregistrer les réglages</button>`:'<p class="note">Les tarifs, les numéros de paiement et les comptes sont gérés par le responsable.</p>')+`
+  <h3>Sauvegarde</h3><p class="mu sm">Les données sont enregistrées en ligne à chaque action. La sauvegarde crée une copie complète dans un fichier.</p><div class="row"><button type="button" class="btn2" data-a="sauver">Télécharger une copie</button>${(x=>chef()?x:'')('<button type="button" class="btn2" data-a="choisir">Restaurer un fichier</button>')}</div><input type="file" id="fic" accept=".json" hidden>`,
+  async ok(){const h=num(val('th')),f=num(val('tf')),de=val('tde');let t=X.tar.map(x=>({de:x.de,H:+x.H,F:+x.F}));if(h||f){if(!h||!f)return erreur('Indiquez les deux montants, homme et femme.');t=[...t.filter(x=>x.de!==de),{de,H:h,F:f}].sort((a,b)=>mi(a.de)-mi(b.de))}return faire([{c:'reglages',id:'general',data:{nom:val('nomc')||'Caisse familiale',limite:+val('limite'),tarifs:t,wave:val('wave'),om:val('om'),titulaire:val('titulaire')}}],'Réglages enregistrés')}}},
+comptes(){return{v:1,h:tete('Comptes')+`<p class="mu">Ces personnes ont accès à la caisse avec leur adresse mail et leur propre mot de passe.</p><button class="btn" data-a="dlg" data-x="invite">Ajouter une personne</button><div>${[...comptes].sort((a,b)=>(a.role!=='responsable')-(b.role!=='responsable')||a.nom.localeCompare(b.nom,'fr')).map(c=>`<div class="li"><button class="t" data-a="dlg" data-x="compte:${esc(c.id)}"><b>${esc(c.nom)}</b><span class="mu sm">${esc(c.email)}<br>${ROLES[c.role]}</span></button><span class="tag ${!c.actif?'retard':c.derniereConnexion||c.role==='responsable'?'ok':'partiel'}">${!c.actif?'Désactivé':c.derniereConnexion||c.role==='responsable'?'Actif':'En attente'}</span></div>`).join('')}</div>`}},
+invite(){return{h:tete('Ajouter une personne')+`<label>Nom<input id="f-nom" autocomplete="off"></label><label>Adresse mail<input id="f-mail" type="email" autocomplete="off" autocapitalize="none"></label>${seg('role',[['gestionnaire','Gestionnaire'],['lecteur','Lecture seule']],'gestionnaire')}<p class="note" id="droit">${DROITS.gestionnaire}</p><p class="mu sm">Vérifiez l’adresse : elle recevra un mail avec un lien pour choisir son mot de passe.</p>${E()}<button class="btn">Créer le compte et envoyer le mail</button>`,
+  on(){$('droit').textContent=DROITS[rad('role')]},
+  async ok(){const nom=val('nom'),email=val('mail').toLowerCase(),role=rad('role');if(!nom)return erreur('Indiquez le nom.');if(!/^\S+@\S+\.\S+$/.test(email))return erreur('Cette adresse mail n’est pas valide.');if(comptes.some(c=>c.email===email))return erreur('Cette personne a déjà un compte.');
+    try{await inviter({nom,email,role},tousComptes)}catch(e){return erreur(raison(e))}setTimeout(()=>{const c=comptes.find(x=>x.email===email);ouvrir(c?'compte:'+c.id:'comptes');toast('Mail envoyé à '+email)},400);return false}}},
+compte(id){const c=comptes.find(x=>x.id===id);if(!c)return null;const site=location.origin+location.pathname,t=`Bonjour ${c.nom}, je t’ai ajouté à la caisse familiale.\n\nTu vas recevoir un mail « Réinitialisez votre mot de passe ». Regarde aussi dans les indésirables. Ouvre son lien pour choisir ton mot de passe, puis connecte-toi avec ${c.email} :\n${site}\n\nLe lien du mail est valable une heure. S’il a expiré, appuie sur « Mot de passe oublié ».`;
+  return{v:1,h:tete(c.nom)+`<p>${esc(c.email)}<br><b>${ROLES[c.role]}</b>. ${DROITS[c.role]}</p>${c.role==='responsable'?'<button class="btn2" data-a="dlg" data-x="monnom">Modifier mon nom</button>':`<div class="row"><button class="btn2" data-a="lien" data-x="${esc(id)}">Renvoyer le mail</button><a class="btn2" target="_blank" rel="noopener" href="https://wa.me/?text=${encodeURIComponent(t)}">Prévenir sur WhatsApp</a></div><div class="row"><button class="btn2" data-a="mrole" data-x="${esc(id)}">${c.role==='lecteur'?'Passer gestionnaire':'Passer en lecture seule'}</button><button class="btn2" data-a="mactif" data-x="${esc(id)}">${c.actif?'Désactiver':'Réactiver'}</button></div><button class="lnk" data-a="mretirer" data-x="${esc(id)}">Retirer de la caisse</button>`}<button class="lnk" data-a="dlg" data-x="comptes">Retour aux comptes</button>`}},
+monnom(){return{h:tete('Mon nom')+`<p class="mu sm">Il apparaît à côté de ce que vous enregistrez.</p><label>Nom<input id="f-nom" value="${esc(moi.nom)}"></label>${E()}<button class="btn">Enregistrer</button>`,async ok(){if(!val('nom'))return erreur('Indiquez votre nom.');try{await modifierCompte(moi.uid,{nom:val('nom')});toast('Nom modifié');return true}catch(e){return erreur(raison(e))}}}},
+mdp(){return{h:tete('Changer le mot de passe')+`<input type="text" autocomplete="username" value="${esc(moi.email)}" hidden><label>Mot de passe actuel<input id="f-actuel" type="password" autocomplete="current-password"></label><label>Nouveau mot de passe<input id="f-nouv" type="password" autocomplete="new-password"></label><label>Encore une fois<input id="f-enc" type="password" autocomplete="new-password"></label>${E()}<button class="btn">Changer</button>`,
+  async ok(){const n=$('f-nouv').value;if(n.length<8)return erreur('Choisissez au moins 8 caractères.');if(n!==$('f-enc').value)return erreur('Les deux nouveaux mots de passe sont différents.');try{await changerMotDePasse($('f-actuel').value,n);toast('Mot de passe changé');return true}catch(e){return erreur(/credential|wrong/.test(e?.code)?'Le mot de passe actuel est incorrect.':raison(e))}}}},
+confirmer(t,x,b,act,arg){return{v:1,h:tete(t)+`<p>${esc(x)}</p><div class="row"><button class="btn" data-a="${act}" data-x="${esc(arg)}">${esc(b)}</button><button class="btn2" data-a="fermer">Garder</button></div>`}}
+};
+const payer=()=>{const g=D.reglages,l=[g.wave&&`Wave : ${g.wave}`,g.om&&`Orange Money : ${g.om}`].filter(Boolean);return l.length?`\n\nPour payer :\n${l.join('\n')}${g.titulaire?`\nau nom de ${g.titulaire}`:''}\nEnvoie ensuite la référence ou la capture du paiement.`:''};
+const nomC=()=>D.reglages.nom||'Caisse familiale';
+function lire(t){const ok=[],ko=[],vu=new Set(D.membres.map(m=>norm(m.nom)));for(const l of t.split('\n').map(x=>x.trim()).filter(Boolean)){const r=l.match(/^(.+?)[\s,;:\t-]+(homme|femme|h|f)\s*(?:[,;:\t ]+([+\d][\d .]{6,}))?$/i),n=r?.[1].trim();if(!r||vu.has(norm(n))){ko.push(l);continue}vu.add(norm(n));ok.push({nom:n,cat:r[2][0].toUpperCase(),tel:(r[3]||'').trim()})}return{ok,ko}}
+function ouvrir(x,vals){const[k,...a]=x.split(':'),w=W[k]?.(...a);if(!w)return toast('Cet élément n’existe plus');montrer(w,x,vals)}
+function montrer(w,x,vals){ouvert={x,w};const d=$('dlg');document.body.append(TE);d.innerHTML=w.v?`<div class="in">${w.h}</div>`:`<form novalidate>${w.h}</form>`;if(!d.open)d.showModal();d.scrollTop=0;if(!TE.hidden)d.append(TE);w.init?.();
+  if(vals){for(const[i,v]of vals){const e=$(i);if(e&&e.type!=='file'){if(/radio|checkbox/.test(e.type))e.checked=v;else e.value=v}}(w.dire||w.on)?.({target:{}})}}
+const fermer=()=>{ouvert=null;$('dlg').open&&$('dlg').close()};
+$('dlg').addEventListener('close',()=>{ouvert=null;document.body.append(TE)});
+$('dlg').addEventListener('click',e=>{if(e.target===$('dlg'))fermer()});
+$('dlg').addEventListener('input',e=>{if(/^f-(montant|th|tf)$/.test(e.target.id)&&e.target.selectionStart===e.target.value.length){const n=num(e.target.value);e.target.value=n?fn(n):''}if($('err'))$('err').hidden=true;ouvert?.w.on?.(e)});
+$('dlg').addEventListener('submit',async e=>{e.preventDefault();const b=e.target.querySelector('button.btn:not([type=button])');if(!ouvert?.w.ok||b.disabled)return;const o=ouvert;b.disabled=true;b.style.opacity=.6;const r=await o.w.ok();b.disabled=false;b.style.opacity='';if(r&&ouvert===o)fermer()});
+
+/* ---------- actions ---------- */
+const csvl=l=>'\ufeff'+l.map(r=>r.map(c=>{let s=String(c??'');if(typeof c!=='number'&&/^[=+\-@\t]/.test(s))s="'"+s;return/[;"\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s}).join(';')).join('\r\n');
+const A={
+vue(x){st.v=x;st.plus=60;rendre();scrollTo(0,0);history.replaceState(null,'',location.pathname+'#'+x)},
+allermois(x){st.m=+x;A.vue('cotisations')},
+mois(x){st.m=Math.max(DEB,st.m+ +x);rendre()},
+filtre(x){st.f=x;rendre()},filtreo(x){st.fo=x;st.plus=60;rendre()},plus(){st.plus+=100;rendre()},
+an(x){st.a=+x;st.sel=st.sel2=null;rendre()},tri(x){st.tri=x;rendre()},
+sel(x){st.sel=+x;$('cap1').innerHTML=cap1();for(let k=0;k<12;k++)$('s1-'+k).setAttribute('aria-pressed',k===st.sel)},
+sel2(x){st.sel2=+x;$('cap2').innerHTML=cap2();for(let k=0;k<12;k++)$('s2-'+k).setAttribute('aria-pressed',k===st.sel2)},
+anm(x){st.a=Math.max(2027,st.a+ +x);rendre();ouvrir(ouvert.x)},
+dlg(x){ouvrir(x)},fermer,
+nbmois(n){const m=X.mb[val('membre')];if(!m)return erreur('Choisissez d’abord un membre.');let i=mi(val('mois')),s=0,k=0;for(let t=0;t<120&&k<+n;t++,i++){const r=reste(m,i);if(r){s+=r;k++}}$('f-montant').value=fn(s);ouvert.w.dire()},
+cat(x){$('f-categorie').value=x},
+async vite(id){const m=X.mb[id],i=st.m,r=reste(m,i);if(!r||A.occ)return;A.occ=1;const k=nid(),mode=modeDef();await faire([{c:'cotisations',id:k,data:{membre:id,mois:ms(i),montant:r,date:auj(),mode,note:'',recu:k,cree:now()}}],`${fm(r)} reçus de ${m.nom} (${mode})`,'Annuler',()=>faire([{c:'cotisations',id:k,op:'upd',data:{annule:now()}}],'Versement annulé'));A.occ=0},
+async exempt(x){const[id,i]=x.split(':'),m=X.mb[id],k=ms(+i),e=m.exempt||[],o=e.includes(k);if(await faire([{c:'membres',id,op:'upd',data:{exempt:o?e.filter(y=>y!==k):[...e,k]}}],o?'Dispense retirée':'Dispense enregistrée'))setTimeout(()=>ouvrir('membre:'+id),50)},
+async annuler(x){const[c,id]=x.split(':');if(await faire([{c,id,op:'upd',data:{annule:now()}}],'Annulé. La trace reste dans « Annulés ».','Rétablir',()=>A.retablir(x)))fermer()},
+async retablir(x){const[c,id]=x.split(':');if(await faire([{c,id,op:'upd',data:{annule:''}}],'Rétabli'))fermer()},
+supmembre(id){const m=X.mb[id];if(D.cotisations.some(c=>c.membre===id))return erreur('Ce membre a déjà versé des cotisations. Choisissez plutôt son « Dernier mois dû » : il quitte la caisse et son historique est conservé.');montrer(W.confirmer('Supprimer la fiche',`La fiche de ${m.nom} sera supprimée définitivement.`,'Supprimer','supok',id),'fiche:'+id)},
+async supok(id){if(await faire([{c:'membres',id,op:'del'}],'Fiche supprimée'))fermer()},
+async suptarif(de){if(await faire([{c:'reglages',id:'general',data:{...D.reglages,nom:nomC(),limite:D.reglages.limite||31,tarifs:X.tar.filter(t=>t.de!==de).map(t=>({de:t.de,H:+t.H,F:+t.F}))}}],'Tarif retiré'))setTimeout(()=>ouvrir('reglages'),50)},
+copier(){copier($('txt').textContent)},
+sauver(){telecharger(`caisse-familiale-${auj()}.json`,JSON.stringify({format:'caisse-familiale-1',date:now(),...D},null,1))},
+choisir(){$('fic').click()},
+csv(x){if(x==='mouv'){const l=[...D.cotisations,...D.operations].sort((a,b)=>String(a.date).localeCompare(String(b.date)));telecharger(`mouvements-${auj()}.csv`,csvl([['Date','Type','Libellé','Mois réglé','Catégorie','Bénéficiaire ou donateur','Moyen','Référence','Entrée','Sortie','Note','Enregistré par','État'],...l.map(o=>{const c=o.membre&&o.mois;return[fd(o.date),c?'Cotisation':{sortie:'Dépense',entree:'Autre entrée',transfert:'Transfert'}[o.sens],c?X.mb[o.membre]?.nom||'Ancien membre':o.libelle,c?ml(mi(o.mois)):'',o.categorie,o.beneficiaire,o.sens==='transfert'?o.mode+' vers '+o.vers:o.mode,o.ref,c||o.sens==='entree'?+o.montant:'',o.sens==='sortie'?+o.montant:'',o.note,o.parNom,o.annule?'Annulé':'Valide']})]))}
+  else{const b=calcul(st.a);telecharger(`cotisations-${st.a}.csv`,csvl([['Membre','Catégorie',...M.map(cap),'Total versé','Total attendu','En retard'],...tri(D.membres).map(m=>[m.nom,m.cat==='H'?'Homme':'Femme',...b.lm.map(x=>verse(m,x.i)),S(b.lm,x=>verse(m,x.i)),S(b.lm,x=>du(m,x.i)),b.mb.find(x=>x.m===m)?.rt||0]),['Total','',...b.lm.map(x=>x.ver),b.verAn,b.duAn,b.rt]]))}},
+async lien(id){const c=comptes.find(x=>x.id===id);try{await envoyerLien(c.email);toast('Mail envoyé à '+c.email)}catch(e){toast(raison(e))}},
+async mcompte(id,champs,msg){try{await modifierCompte(id,champs);toast(msg);setTimeout(()=>ouvrir(champs.supprime?'comptes':'compte:'+id),200)}catch(e){toast(raison(e))}},
+mrole(id){const c=comptes.find(x=>x.id===id),r=c.role==='lecteur'?'gestionnaire':'lecteur';A.mcompte(id,{role:r},c.nom+' : '+ROLES[r].toLowerCase())},
+mactif(id){const c=comptes.find(x=>x.id===id);A.mcompte(id,{actif:!c.actif},c.actif?'Compte désactivé':'Compte réactivé')},
+mretirer(id){const c=comptes.find(x=>x.id===id);montrer(W.confirmer('Retirer '+c.nom,'Cette personne perd l’accès tout de suite. Ce qu’elle a enregistré reste dans la caisse, à son nom.','Retirer','mretok',id),'compte:'+id)},
+mretok(id){A.mcompte(id,{actif:false,supprime:true},'Accès retiré')},
+sortir(){fermer();deconnecter()},
+async restok(){const f=A.f;if(!f)return;const t=[];for(const c of['membres','cotisations','operations'])for(const{id,...data}of f[c])t.push({c,id,data});if(f.reglages&&Object.keys(f.reglages).length)t.push({c:'reglages',id:'general',data:{nom:f.reglages.nom||'Caisse familiale',limite:f.reglages.limite||31,tarifs:f.reglages.tarifs||[],wave:f.reglages.wave||'',om:f.reglages.om||'',titulaire:f.reglages.titulaire||''}});toast('Restauration en cours…');if(await faire(t,'Sauvegarde restaurée'))fermer()}
+};
+$('dlg').addEventListener('change',async e=>{if(e.target.id!=='fic')return;try{const f=JSON.parse(await e.target.files[0].text());if(f.format!=='caisse-familiale-1'||!['membres','cotisations','operations'].every(c=>Array.isArray(f[c])&&f[c].every(x=>/^[\w.~:@+-]+$/.test(x.id))))throw 0;A.f=f;montrer(W.confirmer('Restaurer la sauvegarde',`Le fichier contient ${pl(f.membres.length,'membre')}, ${pl(f.cotisations.length,'cotisation')} et ${pl(f.operations.length,'opération')}. Les éléments identiques seront remplacés, les autres seront conservés.`,'Restaurer','restok',''),'reglages')}catch{toast('Ce fichier n’est pas une sauvegarde de la caisse')}});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b){A[b.dataset.a]?.(b.dataset.x)}});
+$('app').addEventListener('input',e=>{if(e.target.id==='q'){st.q=e.target.value;rendre()}if(e.target.id==='qo'){st.qo=e.target.value;st.plus=60;rendre()}});
+
+/* ---------- rendu ---------- */
+function rendre(){
+  if(!fini)return;indexer();
+  $('nomc').textContent=nomC();for(const v of VUES)$('n-'+v[0]).toggleAttribute('aria-current',0),v[0]===st.v?$('n-'+v[0]).setAttribute('aria-current','page'):$('n-'+v[0]).removeAttribute('aria-current');
+  const f=document.activeElement,id=f?.id,p=f?.selectionStart,sc=[...document.querySelectorAll('#app .chips,#app .scroll')].map(x=>x.scrollLeft);
+  if(st.v!=='accueil')$('hero').innerHTML='';
+  $('app').innerHTML=(panne?`<p class="err" style="margin-bottom:20px">${panne}</p>`:'')+V[st.v]();
+  document.querySelectorAll('#app .chips,#app .scroll').forEach((x,k)=>{if(sc[k])x.scrollLeft=sc[k]});
+  if(id&&$('app').contains($(id))&&!$('dlg').open){$(id).focus({preventScroll:true});try{if(p!=null)$(id).setSelectionRange(p,p)}catch{}}
+  roCourbe.disconnect();if($('ch'))roCourbe.observe($('ch'));
+}
+let att=0;const bientot=()=>{if(!att){att=1;queueMicrotask(()=>{att=0;rendre()})}};
+
+/* ---------- connexion ---------- */
+const pmsg=t=>$('fporte').innerHTML=`<p>${t}</p>`;
+const mail0=()=>pref('mail')||'';
+function porte(mode='entrer',info=''){
+  document.body.classList.add('ferme');
+  const T={entrer:['Se connecter','Se connecter'],oubli:['Choisir un mot de passe','Recevoir le lien par mail'],installer:['Compte du responsable','Créer mon compte']}[mode];
+  $('fporte').dataset.mode=mode;
+  $('fporte').innerHTML=`<h2>${T[0]}</h2>${info?`<p class="note" id="pinfo">${esc(info)}</p>`:''}${mode==='oubli'?'<p class="mu sm">Première connexion ou mot de passe oublié : un lien valable une heure arrive par mail.</p>':mode==='installer'?'<p class="mu sm">Réservé au propriétaire de la caisse. Un lien pour choisir le mot de passe arrive par mail.</p>':''}
+  <label>Adresse mail<input id="p-mail" type="email" autocomplete="username" autocapitalize="none" value="${esc(mail0())}"></label>${mode==='entrer'?'<label class="mdp">Mot de passe<input id="p-mdp" type="password" autocomplete="current-password"><button type="button" id="p-voir">Afficher</button></label>':''}<div class="err" id="perr" hidden></div><button class="btn">${T[1]}</button><button type="button" class="lnk" id="p-autre">${mode==='entrer'?'Première connexion ou mot de passe oublié':'Retour à la connexion'}</button>`;
+  $('p-autre').onclick=()=>porte(mode==='entrer'?'oubli':'entrer');
+  if($('p-voir'))$('p-voir').onclick=()=>{const c=$('p-mdp').type==='password';$('p-mdp').type=c?'text':'password';$('p-voir').textContent=c?'Masquer':'Afficher'};
+}
+const perr=t=>{$('perr').textContent=t;$('perr').hidden=false};
+$('fporte').addEventListener('submit',async e=>{e.preventDefault();const b=e.target.querySelector('.btn'),mode=e.target.dataset.mode,m=$('p-mail').value.trim().toLowerCase();if(!m)return perr('Saisissez votre adresse mail.');b.disabled=true;$('perr').hidden=true;pref('mail',m);
+  try{
+    if(mode==='entrer')await connecter(m,$('p-mdp').value);
+    else{if(mode==='installer')await creerCompte(m).catch(x=>{if(x?.code!=='auth/email-already-in-use')throw x});await envoyerLien(m);porte('entrer',`Si ${m} a un accès, un mail vient de partir. Ouvrez son lien, choisissez votre mot de passe, puis connectez-vous ici. Regardez aussi dans les indésirables.`)}
+  }catch(x){perr(raison(x))}finally{b.disabled=false}});
+
+/* ---------- données de la session ---------- */
+let arrets=[],arretC=null,uid=null;
+function vider(){arrets.forEach(f=>f());arrets=[];arretC?.();arretC=null;moi=null;uid=null;peut=false;fini=false;panne='';comptes=[];tousComptes=[];for(const k in charge)delete charge[k];D.membres=[];D.cotisations=[];D.operations=[];D.reglages={};fermer();$('app').innerHTML='<p class="mu">Chargement de la caisse.</p>';$('hero').innerHTML=''}
+function charger(){
+  const pret=k=>{charge[k]=1;if(!fini&&['membres','cotisations','operations','reglages'].every(c=>charge[c])){fini=true;rendre()}else bientot()};
+  const ko=e=>{if(!uid)return;panne=e?.code==='permission-denied'?'Votre accès a changé. Rechargez la page.':'Une partie des données est inaccessible. Rechargez la page pour réessayer.';if(fini)rendre();else $('app').innerHTML=`<p class="err">${panne}</p>`};
+  for(const c of['membres','cotisations','operations'])arrets.push(suivreCollection(c,l=>{D[c]=l;pret(c)},ko));
+  arrets.push(suivreDoc('reglages/general',d=>{D.reglages=d||{};pret('reglages')},ko));
+}
+function entrer(user){
+  uid=user.uid;pmsg('Ouverture de la caisse…');let essaye=false;
+  arrets.push(suivreMoi(uid,async f=>{
+    if(!f){
+      if(essaye)return;essaye=true;
+      try{await user.getIdToken(true);await devenirResponsable(user,pref('nom')||user.email.split('@')[0])}
+      catch{await deconnecter();porte('entrer','Ce compte n’a pas accès à la caisse. Demandez au responsable de vous ajouter.')}
+      return}
+    if(!f.actif){await deconnecter();porte('entrer','Votre accès a été désactivé par le responsable.');return}
+    const premier=!moi;moi={...f,uid};peut=['responsable','gestionnaire'].includes(f.role);
+    if(chef()&&!arretC)arretC=suivreComptes((l,t)=>{comptes=l;tousComptes=t;if(ouvert&&/^comptes?(:|$)/.test(ouvert.x)&&ouvert.w.v)ouvrir(ouvert.x)},()=>{});
+    if(premier){document.body.classList.remove('ferme');noterConnexion(uid).catch(()=>{});charger()}else bientot();
+  },()=>{if(uid)pmsg('Connexion impossible pour le moment. Vérifiez le réseau, puis rechargez la page.')}));
+}
+addEventListener('hashchange',()=>{const h=location.hash.slice(1);if(V[h]&&h!==st.v){st.v=h;rendre()}});
+{const h=location.hash.slice(1);if(V[h])st.v=h}
+if('serviceWorker'in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+if(!configure)pmsg('L’application n’est pas encore reliée à sa base de données.');
+else{
+  const q=new URLSearchParams(location.search);let mode=q.has('installer')?'installer':'entrer',sortie=q.has('connexion')||q.has('installer');
+  if(sortie)history.replaceState(null,'',location.pathname);
+  suivreConnexion(async u=>{
+    if(u&&sortie){sortie=false;await deconnecter();return}
+    sortie=false;
+    if(u){vider();entrer(u)}else{const i=$('pinfo')?.textContent;vider();porte(mode,i||(q.has('connexion')?'Connectez-vous avec votre nouveau mot de passe.':''));mode='entrer'}
+  });
+}
