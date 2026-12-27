@@ -13,17 +13,19 @@ En ligne : https://layeuh99.github.io/caisse-familiale/
 | Visualisation | Consultation de toute la caisse ; pour le reste du bureau |
 | Visiteur | Consultation des cotisations seulement ; pour la famille |
 
-Les accès se créent dans **Réglages > Gérer les comptes**. Chaque membre du bureau reçoit un lien personnel, qui ne sert qu'une fois. La famille partage un seul lien, que le responsable peut changer. La personne choisit un nom d'utilisateur et un mot de passe ; le lien fixe son rôle et les règles Firestore le vérifient. Sans adresse mail, un mot de passe oublié se règle avec un nouveau lien.
+Les accès se créent dans **Réglages > Gérer les comptes**. Chaque membre du bureau reçoit un lien personnel, qui ne sert qu'une fois. La famille partage un seul lien, que le responsable peut changer. La personne choisit un numéro de téléphone ou un nom d'utilisateur, et un mot de passe ; le lien fixe son rôle et les règles Firestore le vérifient. Sans adresse mail, un mot de passe oublié se règle avec un nouveau lien.
 
 Chaque enregistrement porte le nom de son auteur. Une cotisation ou une dépense ne s'efface pas : elle s'annule et reste visible.
 
 ## Règles de la caisse
 
-Seuls les petits-fils et petites-filles du grand-père cotisent. Ses fils et filles, ainsi que les enfants, figurent dans la liste sans rien devoir. La place de chacun se choisit dans **Membres > Classer les membres** ; une personne non classée compte comme cotisante.
+La liste contient les petits-fils et petites-filles du grand-père, qui cotisent, et les juniors, trop jeunes pour cotiser. La place de chacun se choisit dans **Membres > Classer les membres** ; une personne non classée compte comme cotisante.
 
 Un homme cotise 2 000 F et une femme 1 000 F par mois. Chaque cotisation est à payer au plus tard le 10 du mois ; après cette date, elle est comptée en retard, même si elle finit par être versée. Un versement reçu avant janvier 2027 compte pour janvier. Les montants et le jour limite se changent dans les réglages.
 
 ## Affichage
+
+Ceux qui consultent seulement ont une vue simple : grands symboles, vert pour payé, rouge pour en retard, gris pour pas encore, et un bouton qui lit le résumé à voix haute. Le bureau peut passer à la vue complète dans les réglages. Le bouton « Installer l'application » place l'icône sur l'écran d'accueil.
 
 La couleur de base est le bleu ; le responsable peut en choisir une autre dans les réglages. Le bouton à côté des réglages passe du mode clair au mode sombre ; sans choix, l'application suit l'appareil. Un appui sur le portrait ouvre la date du prochain ziar.
 
