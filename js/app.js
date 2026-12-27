@@ -114,7 +114,7 @@ const av2=m=>av(m);
 /* prénom seul, ou de quoi distinguer deux personnes */
 const DEUX=/^(mame|pape|pa|ya|el|ndeye|abdoul|cheikh|serigne|baba|mouhamed)$/i;
 const prenom=m=>{const w=String(m.nom).trim().split(/\s+/);return DEUX.test(w[0])&&w.length>2&&!/^\(/.test(w[2])?w[0]+' '+w[1]:w[0]};
-const court=m=>{const p=prenom(m),w=String(m.nom).trim().split(/\s+/).slice(p.split(' ').length);return D.membres.some(x=>x.id!==m.id&&prenom(x)===p)?p+' '+(w.find(x=>/\d/.test(x))||'').replace(/\D/g,'')||p:p};
+const court=m=>{const p=prenom(m),w=String(m.nom).trim().split(/\s+/).slice(p.split(' ').length);return D.membres.some(x=>x.id!==m.id&&prenom(x)===p)?(p+' '+((w.find(x=>/\d/.test(x))||'').replace(/\D/g,'')||w.at(-1)||'')).trim():p};
 let G; // calculs de l'année affichée sur l'accueil
 const gval=x=>st.g==='c'?x.ver:st.g==='d'?x.dep:x.solde;
 function graphe(){const l=G.lm,vu=x=>st.g!=='s'||x.i<=act()||x.cot+x.ent+x.dep,mx=Math.max(1,...l.map(x=>st.g==='c'?Math.max(x.du,x.ver):vu(x)?gval(x):0));if(st.gm==null)st.gm=Math.max(0,Math.min(11,act()-st.a*12));
