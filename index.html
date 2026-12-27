@@ -4,17 +4,20 @@
 <title>Caisse familiale</title>
 <meta name="description" content="Cotisations, dépenses et bilan de la caisse familiale.">
 <meta name="robots" content="noindex">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Caisse">
 <meta name="theme-color" content="#8e1040">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icons/icon-192.png"><link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Familjen+Grotesk:wght@600;700&family=Figtree:wght@400;500;600;700&display=swap">
 <link rel="stylesheet" href="css/style.css">
 </head><body class="ferme">
-<div class="porte" id="porte"><div><h1>Caisse familiale</h1><p>Cotisations, dépenses et bilan de la famille.</p><div class="mini" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<div id="ouv" aria-hidden="true"><div class="logo"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><p><span style="--n:0">C</span><span style="--n:1">a</span><span style="--n:2">i</span><span style="--n:3">s</span><span style="--n:4">s</span><span style="--n:5">e</span><span style="--n:6">&nbsp;</span><span style="--n:7">f</span><span style="--n:8">a</span><span style="--n:9">m</span><span style="--n:10">i</span><span style="--n:11">l</span><span style="--n:12">i</span><span style="--n:13">a</span><span style="--n:14">l</span><span style="--n:15">e</span></p></div>
+<div id="att" role="status" hidden><div class="logo"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><p id="attt"></p></div>
+<div class="porte" id="porte"><div class="ph"><div class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><h1>Caisse familiale</h1><p>Cotisations, dépenses et bilan</p></div><div class="pf">
 <form id="fporte" novalidate><p id="pmsg">Ouverture…</p></form></div></div>
-<header><div class="w"><h1 id="nomc">Caisse familiale</h1><button data-a="dlg" data-x="reglages" id="bset"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Réglages</button></div></header>
+<header><div class="w"><h1><span id="nomc">Caisse familiale</span><b id="hsolde" aria-hidden="true"></b></h1><span id="hmembres"></span><button data-a="dlg" data-x="reglages" id="bset" aria-label="Réglages"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg></button></div></header>
 <div id="hero"></div>
 <main class="w" id="app"><div class="empty"><h2>Ouverture de la caisse</h2><p id="attente">Chargement des données enregistrées.</p></div></main>
-<nav aria-label="Rubriques"><div class="w" id="nav"></div></nav>
+<nav aria-label="Rubriques"><div class="pill" id="nav"></div><button id="bplus" data-a="plusmenu" aria-label="Ajouter"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></nav>
 <dialog id="dlg" aria-labelledby="dt"></dialog>
 <div id="toast" role="status" hidden></div>
 <script type="module" src="js/app.js"></script>
