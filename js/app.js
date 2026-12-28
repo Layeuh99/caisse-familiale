@@ -37,14 +37,15 @@ const pref=(k,v)=>{try{if(v===undefined)return localStorage.getItem('caisse.'+k)
 
 /* ---------- données ---------- */
 const D={membres:[],cotisations:[],operations:[],reglages:{}};
-const charge={};let sgn=null; // signature du responsable, jamais dans le dépôt
+const charge={};let sgn=null,bur=null; // bureau : {liste:[{nom,poste}], fixe:[{u,poste} ou {nom,poste} pour un groupe]}
+ // signature du responsable, jamais dans le dépôt
 let moi=null,acces=[],comptes=[],tousComptes=[],peut=false,fini=false,panne='';/* nom actuel de la personne qui a enregistré, sinon celui noté ce jour-là */
 const nomPar=x=>tousComptes.find(c=>c.id===x.par)?.nom||(moi&&x.par===uid?moi.nom:'')||x.parNom||'';
 const chef=()=>moi?.role==='responsable',fam=()=>moi?.role==='famille';
 /* un visiteur de la famille voit les cotisations, pas les dépenses ni le solde */
 /* ceux qui regardent seulement ont une vue simple : des images, des couleurs, peu de mots. Seuls les trésoriers ont l'interface complète. */
 const simple=()=>!!moi&&!peut;
-const visible=v=>simple()?v==='accueil'||(v==='argent'&&!fam()):v!=='argent';
+const visible=v=>v==='bureau'||(simple()?v==='accueil'||(v==='argent'&&!fam()):v!=='argent');
 /* chaque action a une seule place : encaisser dans Cotisations, les fiches dans Membres */
 const encaisse=()=>peut&&st.v==='cotisations';
 const st={v:'accueil',m:Math.max(cur(),DEB),a:Math.max(Math.floor(cur()/12),2027),q:'',f:'tous',fo:'sortie',qo:'',tri:'reste',sel:null,sel2:null,g:'c',gm:null,plus:60};
@@ -103,7 +104,7 @@ async function copier(t){try{await navigator.clipboard.writeText(t);toast('Texte
 function telecharger(n,d){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([d]));a.download=n;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),5000);toast('Fichier prêt : '+n)}
 
 /* ---------- vues ---------- */
-const VUES=[['accueil','Accueil','<path d="M4 11l8-7 8 7v9H4z"/>'],['cotisations','Cotisations','<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M9 15l2 2 4-4"/>'],['depenses','Dépenses','<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>'],['stats','Bilan','<path d="M4 20h16M7 16v-5M12 16V6M17 16v-8"/>'],['membres','Membres','<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-4 3-6 6-6s6 2 6 6M16 5a3.5 3.5 0 010 6.500M18 14.500c2 .8 3 2.700 3 5.500"/>'],['argent','Argent','<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14.500h2"/>']];
+const VUES=[['accueil','Accueil','<path d="M4 11l8-7 8 7v9H4z"/>'],['cotisations','Cotisations','<rect x="4" y="5" width="16" height="15" rx="2"/><path d="M4 10h16M9 3v4M15 3v4M9 15l2 2 4-4"/>'],['depenses','Dépenses','<path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/>'],['stats','Bilan','<path d="M4 20h16M7 16v-5M12 16V6M17 16v-8"/>'],['membres','Membres','<circle cx="9" cy="8" r="3.5"/><path d="M3 20c0-4 3-6 6-6s6 2 6 6M16 5a3.5 3.5 0 010 6.500M18 14.500c2 .8 3 2.700 3 5.500"/>'],['argent','Argent','<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14.500h2"/>'],['bureau','Bureau','<rect x="3" y="8" width="18" height="12" rx="2.500"/><path d="M9 8V6a2 2 0 012-2h2a2 2 0 012 2v2M3 13h18"/>']];
 const calme=matchMedia('(prefers-reduced-motion:reduce)').matches;
 $('nav').innerHTML=VUES.map(v=>`<button data-a="vue" data-x="${v[0]}" id="n-${v[0]}"><svg viewBox="0 0 24 24" aria-hidden="true">${v[2]}</svg><span>${v[1]}</span></button>`).join('');
 
@@ -183,6 +184,10 @@ cotisations(){
   ${ed('<p class="mu sm" style="margin-top:12px">Touchez le montant pour encaisser tout de suite. Touchez le nom pour un paiement partiel, une avance ou l’historique.</p>')}</section>
 `},
 
+bureau(){const l=bur?.liste||[];if(!l.length)return`<div class="empty"><h2>Bureau</h2><p>${chef()?'Ajoutez les membres du bureau dans les comptes.':'Le bureau n’est pas encore inscrit.'}</p>${chef()?'<button class="btn" data-a="dlg" data-x="comptes">Gérer le bureau</button>':''}</div>`;
+  const g=POLES.map((p,k)=>({p,k,q:l.filter(x=>pole(x.poste)===k).sort((a,b)=>second(a.poste)-second(b.poste))})).filter(x=>x.q.length);let z=0;
+  return`<div class="row sp bh"><h2>Le bureau</h2><b class="mu">${pl(l.filter(x=>!x.groupe).length,'personne')}</b></div>${simple()&&parle()?`<div class="ronds un">${bEcoute()}</div>`:''}<div class="poles">${g.map(({p,q},k)=>`<section class="pole" style="--k:${k}"><div class="ph2"><i><svg viewBox="0 0 24 24" aria-hidden="true">${p[2].replaceAll('<path ','<path pathLength="1" ').replaceAll('<circle ','<circle pathLength="1" ').replaceAll('<rect ','<rect pathLength="1" ')}</svg></i><h3>${p[0]}</h3></div>${q.map(x=>{const m=D.membres.find(m=>norm(m.nom)===norm(x.nom));return`<div class="pers${second(x.poste)?'':' un'}" style="--n:${Math.min(z++,16)}">${x.groupe?'':av(m||{nom:x.nom,cat:'H'})}<span><b>${esc(x.nom)}</b>${x.groupe?'':`<small>${esc(x.poste)}</small>`}</span></div>`}).join('')}</section>`).join('')}</div>${chef()?'<button class="btn2" data-a="dlg" data-x="comptes">Gérer le bureau</button>':''}`},
+
 argent(){const e=S(X.cot,c=>c.montant)+S(X.ops.filter(o=>o.sens==='entree'),o=>o.montant),d=S(X.ops.filter(o=>o.sens==='sortie'),o=>o.montant),l=X.ops.filter(o=>o.sens==='sortie').sort((a,b)=>String(b.date).localeCompare(String(a.date))).slice(0,30),g=(k,f,t,v)=>`<div class="ag ${k}"><i>${pict(f)}</i><span>${t}</span><b>${fm(v)}</b></div>`;
   return`<section class="ags">${g('in','bas','Entré',e)}${g('out','haut','Sorti',d)}${g('net','porte','Reste',solde())}</section><div class="ronds un">${bEcoute()}</div><section class="dm"><h2>Dépenses</h2>${l.map(o=>ligneP({o,c:o})).join('')||'<p class="mu">Aucune dépense.</p>'}</section>`},
 
@@ -208,6 +213,25 @@ membres(){
   const p=l.filter(parti),n=q.length,h=q.filter(m=>m.cat==='H').length,co=q.filter(cotise).length;
   return`<section><h2>${pl(n,'membre')}</h2><p class="mu" style="margin:4px 0 12px">${pl(h,'homme')} et ${pl(n-h,'femme')}. ${pl(co,'personne cotise','personnes cotisent')} chaque mois.${nb('')?` ${nb('')} à classer, compt${nb('')>1?'ées':'ée'} comme cotisant${nb('')>1?'es':'e'} en attendant.`:''}</p>${ed('<div class="row"><button class="btn" data-a="dlg" data-x="fiche">Ajouter un membre</button><button class="btn2" data-a="dlg" data-x="classer">Classer les membres</button><button class="btn2" data-a="dlg" data-x="liste">Coller une liste</button></div>')}<div style="margin-top:14px">${chips('flien',F.filter(f=>f[0]==='tous'||nb(f[0])).map(([k,t])=>[k,`${t} ${nb(k)}`]),fl)}</div></section><section class="lst">${vus.map((m,i)=>lig(m,i+1)).join('')||'<p class="mu">Personne dans cette catégorie.</p>'}</section>${p.length?`<section><h2>Anciens membres</h2>${p.map((m,i)=>lig(m,i+1)).join('')}</section>`:''}`}
 };
+/* ---------- bureau : un pôle par fonction, reconnu dans le nom du poste ---------- */
+const POLES=[['Présidence',/pr[ée]siden/i,'<path d="M12 4l2.400 5 5.600.700-4.100 3.800 1.100 5.500-5-2.800-5 2.800 1.100-5.500L4 9.700 9.600 9z"/>'],
+['Secrétariat',/secr[ée]t/i,'<path d="M4 20l1-4.500L16 4.500 19.500 8 8.500 19zM14 6.500L17.500 10"/>'],
+['Trésorerie',/tr[ée]sor/i,'<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14.500h2"/>'],
+['Comptes',/commissai|compte/i,'<circle cx="10.500" cy="10.500" r="6"/><path d="M15 15l5 5M8 10.500l2 2 3-3.500"/>'],
+['Organisation',/organis/i,'<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4M9 15l2 2 4-4"/>'],
+['Communication',/communic/i,'<path d="M4 10v4h3l9 4.500v-13L7 10zM19 9.500c1.200 1.400 1.200 3.600 0 5M8 14l1.500 5.500"/>'],
+['Affaires sociales',/social/i,'<path d="M12 20S4 15 4 9.500A4.200 4.200 0 0112 7.500a4.200 4.200 0 018 2C20 15 12 20 12 20z"/>'],
+['Cuisine',/cuisin/i,'<path d="M4 11h16v3a6 6 0 01-6 6h-4a6 6 0 01-6-6zM8 7.500c0-1.500 1.500-1.500 1.500-3M13 7.500c0-1.500 1.500-1.500 1.500-3"/>'],
+['Conseil des sages',/sage/i,'<circle cx="12" cy="8" r="3"/><circle cx="5.500" cy="10.500" r="2"/><circle cx="18.500" cy="10.500" r="2"/><path d="M7 19c.5-3.500 2.300-5 5-5s4.500 1.500 5 5M2.500 17c.3-2 1.300-3 3-3M21.500 17c-.3-2-1.300-3-3-3"/>'],
+['Autres postes',/^/,'<circle cx="12" cy="8" r="4"/><path d="M4 20c1-4 4-6 8-6s7 2 8 6"/>']];
+const pole=p=>POLES.findIndex(x=>x[1].test(p)),second=p=>/vice|adjoint|second|suppl/i.test(p);
+/* la liste visible par tous suit les comptes, sans jamais contenir les liens d'accès */
+let ecritB='';
+async function suivreBureau(){if(!chef()||bur===null||!pretB.a||!pretB.c)return;
+  const fixe=(bur.fixe||[]).filter(f=>f.nom||comptes.some(c=>c.id===f.u)),liste=[...fixe.map(f=>(f.nom?{nom:f.nom,poste:f.poste,groupe:true}:{nom:comptes.find(c=>c.id===f.u).nom,poste:f.poste})),...acces.filter(a=>a.type==='bureau').sort((x,y)=>x.ordre-y.ordre).map(a=>({nom:a.nom,poste:a.poste}))];
+  const j=JSON.stringify([liste.map(x=>[x.nom,x.poste]),fixe.map(x=>[x.u,x.poste])]);if(j===ecritB||j===JSON.stringify([(bur.liste||[]).map(x=>[x.nom,x.poste]),(bur.fixe||[]).map(x=>[x.u,x.poste])]))return;
+  ecritB=j;try{await ecrire([{c:'reglages',id:'bureau',data:{liste,fixe}}])}catch{ecritB=''}}
+const pretB={a:0,c:0};
 /* ---------- vue simple ---------- */
 const PICT={ok:'<path d="M5 12.500l4.500 4.500L19 7.500"/>',ko:'<path d="M7 7l10 10M17 7L7 17"/>',att:'<circle cx="12" cy="12" r="8"/><path d="M12 7.500V12l3 2"/>',bas:'<path d="M12 5v14M6 13l6 6 6-6"/>',haut:'<path d="M12 19V5M6 11l6-6 6 6"/>',porte:'<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10h18M16 14.500h2"/>',son:'<path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.200 4.200 0 010 6M18 6.500a8 8 0 010 11"/>',tel:'<path d="M12 4v11M7.500 11l4.500 4.500 4.500-4.500M5 20h14"/>',stop:'<rect x="7" y="7" width="10" height="10" rx="2"/>'};
 const pict=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${PICT[k]}</svg>`;
@@ -217,6 +241,7 @@ const lui=()=>{const l=D.membres.filter(m=>!m.fin),c=pref('moi');return c==='non
 const parle=()=>'speechSynthesis'in window&&typeof SpeechSynthesisUtterance==='function';
 const bEcoute=()=>parle()?`<button data-a="ecouter" id="becoute"><span>${pict('son')}</span>Écouter</button>`:'';
 function phrase(){
+  if(st.v==='bureau')return'Le bureau. '+[...(bur?.liste||[])].sort((a,b)=>pole(a.poste)-pole(b.poste)||second(a.poste)-second(b.poste)).map(x=>`${x.poste} : ${x.nom}.`).join(' ');
   if(st.v==='argent'){const e=S(X.cot,c=>c.montant)+S(X.ops.filter(o=>o.sens==='entree'),o=>o.montant),d=S(X.ops.filter(o=>o.sens==='sortie'),o=>o.montant);return`Argent entré : ${e} francs. Argent sorti : ${d} francs. Il reste ${solde()} francs dans la caisse.`}
   const i=st.m,l=actifs(i),n=l.filter(m=>paye(etat(m,i))).length,m=lui(),j=+limite(i).slice(8);let t=`${ml(i)}. ${n<2?`${n||'Aucune'} personne a payé`:n+' personnes ont payé'}, sur ${l.length}. `;
   t+=n===l.length?'Tout le monde a payé. Merci. ':depasse(i)?`${l.length-n} n'ont pas payé. La date est dépassée. `:`Il faut payer avant le ${j} ${M[Math.floor(i%12)]}. `;
@@ -430,10 +455,12 @@ listeb(){const lit=()=>val('listeb').split('\n').map(x=>x.trim()).filter(Boolean
   async ok(){const l=lit(),n=neuf(l),k=l.filter(x=>x.ko);if(k.length)return erreur('Poste manquant : '+k.map(x=>x.ko).join(' | '));if(!n.length)return erreur('Personne à ajouter.');try{const o=suite();await creerAcces(n.map((x,i)=>({type:'bureau',...x,role:roleDe(x.poste),ordre:o+i})));setTimeout(()=>{ouvrir('comptes');toast('Liens créés : '+n.length)},400);return false}catch(e){return erreur(raison(e))}}}},
 acc(id){const a=acces.find(x=>x.id===id);if(!a)return null;if(a.uid&&comptes.some(c=>c.id===a.uid))return W.compte(a.uid);
   return{v:1,h:tete(a.nom)+`<p>${esc(a.poste)}<br><b>${ROLES[a.role]}</b>. ${DROITS[a.role]}</p><p>Envoyez-lui ce lien. Il est personnel et ne sert qu’une fois.</p><p class="note lk" id="txt">${esc(url(id))}</p><div class="row"><a class="btn" target="_blank" rel="noopener" href="${wa(`Bonjour ${a.nom}, voici ton accès à la caisse ${nomC()} (${a.poste}).\n\nOuvre ce lien, puis mets ton numéro de téléphone et un mot de passe :\n${url(id)}\n\nAppuie ensuite sur « Installer l’application » : elle restera sur ton téléphone. Le lien est personnel, ne le partage pas.`)}">Envoyer sur WhatsApp</a><button class="btn2" data-a="copier">Copier</button></div><button class="btn2" data-a="arole" data-x="${esc(id)}">${a.role==='lecteur'?'Passer gestionnaire':'Passer en visualisation'}</button><button class="btn2" data-a="dlg" data-x="accmod:${esc(a.id)}">Corriger le nom ou le poste</button><button class="lnk" data-a="asup" data-x="${esc(id)}">Retirer du bureau</button><button class="lnk" data-a="dlg" data-x="comptes">Retour aux comptes</button>`}},
+posteb(u){const c=comptes.find(x=>x.id===u);if(!c)return null;const f=(bur?.fixe||[]).find(x=>x.u===u);return{h:tete(c.nom)+`<label>Poste dans le bureau<input id="f-poste" value="${esc(f?.poste||'')}" autocomplete="off" maxlength="80"></label><p class="mu sm">Tout le monde le voit dans la rubrique Bureau. Laissez vide pour l’enlever.</p>${E()}<button class="btn">Enregistrer</button>`,
+  async ok(){const p=val('poste'),fixe=[...(bur?.fixe||[]).filter(x=>x.u!==u),...(p?[{u,poste:p}]:[])];bur={...(bur||{}),fixe};ecritB='';await suivreBureau();toast(p?'Poste enregistré':'Poste retiré');return true}}},
 accmod(id){const a=acces.find(x=>x.id===id);if(!a)return null;return{h:tete('Corriger')+`<label>Nom<input id="f-nom" value="${esc(a.nom)}" autocomplete="off" maxlength="100"></label><label>Poste<input id="f-poste" value="${esc(a.poste)}" autocomplete="off" maxlength="80"></label><p class="mu sm">Le lien déjà envoyé reste valable.</p>${E()}<button class="btn">Enregistrer</button>`,
   async ok(){const nom=val('nom'),poste=val('poste');if(!nom||!poste)return erreur('Indiquez le nom et le poste.');try{await modifierAcces(id,{nom,poste});if(a.uid&&comptes.some(c=>c.id===a.uid))await modifierCompte(a.uid,{nom});setTimeout(()=>{ouvrir('acc:'+id);toast('Corrigé')},300);return false}catch(e){return erreur(raison(e))}}}},
-compte(id){const c=comptes.find(x=>x.id===id);if(!c)return null;const a=acces.find(x=>x.uid===id),seul=parNomSeul(c.email);
-  return{v:1,h:tete(c.nom)+`<p>${a?esc(a.poste)+'<br>':''}<span class="mu">${seul?'Nom d’utilisateur : ':''}${esc(versNom(c.email))}</span><br><b>${ROLES[c.role]}</b>. ${DROITS[c.role]}</p>${c.role==='responsable'?'<button class="btn2" data-a="dlg" data-x="monnom">Modifier mon nom</button>':`<div class="row">${c.role==='famille'?'':`<button class="btn2" data-a="mrole" data-x="${esc(id)}">${c.role==='lecteur'?'Passer gestionnaire':'Passer en visualisation'}</button>`}<button class="btn2" data-a="mactif" data-x="${esc(id)}">${c.actif?'Désactiver':'Réactiver'}</button>${seul?'':`<button class="btn2" data-a="lien" data-x="${esc(id)}">Mail de mot de passe</button>`}</div>${a?`<p class="mu sm">Mot de passe oublié ? Créez un nouveau lien : la personne se réinscrit avec un autre nom d’utilisateur.</p><button class="btn2" data-a="relien" data-x="${esc(id)}">Nouveau lien</button><button class="btn2" data-a="dlg" data-x="accmod:${esc(a.id)}">Corriger le nom ou le poste</button>`:c.role==='famille'?'<p class="mu sm">Mot de passe oublié ? La personne se réinscrit avec le lien de la famille et un autre nom d’utilisateur, puis vous retirez ce compte.</p>':''}<button class="lnk" data-a="mretirer" data-x="${esc(id)}">Retirer l’accès</button>`}<button class="lnk" data-a="dlg" data-x="comptes">Retour aux comptes</button>`}},
+compte(id){const c=comptes.find(x=>x.id===id);if(!c)return null;const pb=`<button class="btn2" data-a="dlg" data-x="posteb:${esc(id)}">Poste dans le bureau</button>`;const a=acces.find(x=>x.uid===id),seul=parNomSeul(c.email);
+  return{v:1,h:tete(c.nom)+`<p>${a?esc(a.poste)+'<br>':''}<span class="mu">${seul?'Nom d’utilisateur : ':''}${esc(versNom(c.email))}</span><br><b>${ROLES[c.role]}</b>. ${DROITS[c.role]}</p>${c.role==='responsable'?'<div class="row"><button class="btn2" data-a="dlg" data-x="monnom">Modifier mon nom</button>'+pb+'</div>':`<div class="row">${c.role==='famille'?'':`<button class="btn2" data-a="mrole" data-x="${esc(id)}">${c.role==='lecteur'?'Passer gestionnaire':'Passer en visualisation'}</button>`}<button class="btn2" data-a="mactif" data-x="${esc(id)}">${c.actif?'Désactiver':'Réactiver'}</button>${seul?'':`<button class="btn2" data-a="lien" data-x="${esc(id)}">Mail de mot de passe</button>`}</div>${a?`<p class="mu sm">Mot de passe oublié ? Créez un nouveau lien : la personne se réinscrit avec un autre nom d’utilisateur.</p><button class="btn2" data-a="relien" data-x="${esc(id)}">Nouveau lien</button><button class="btn2" data-a="dlg" data-x="accmod:${esc(a.id)}">Corriger le nom ou le poste</button>`:c.role==='famille'?'<p class="mu sm">Mot de passe oublié ? La personne se réinscrit avec le lien de la famille et un autre nom d’utilisateur, puis vous retirez ce compte.</p>':pb}<button class="lnk" data-a="mretirer" data-x="${esc(id)}">Retirer l’accès</button>`}<button class="lnk" data-a="dlg" data-x="comptes">Retour aux comptes</button>`}},
 monnom(){return{h:tete('Mon nom')+`<p class="mu sm">Il apparaît à côté de ce que vous enregistrez.</p><label>Nom<input id="f-nom" value="${esc(moi.nom)}"></label>${E()}<button class="btn">Enregistrer</button>`,async ok(){if(!val('nom'))return erreur('Indiquez votre nom.');try{await modifierCompte(moi.uid,{nom:val('nom')});toast('Nom modifié');return true}catch(e){return erreur(raison(e))}}}},
 mdp(){return{h:tete('Changer le mot de passe')+`<input type="text" autocomplete="username" value="${esc(moi.email)}" hidden><label>Mot de passe actuel<input id="f-actuel" type="password" autocomplete="current-password"></label><label>Nouveau mot de passe<input id="f-nouv" type="password" autocomplete="new-password"></label><label>Encore une fois<input id="f-enc" type="password" autocomplete="new-password"></label>${E()}<button class="btn">Changer</button>`,
   async ok(){const n=$('f-nouv').value,k=peut?8:6;if(n.length<k)return erreur(`Choisissez au moins ${k} caractères.`);if(n!==$('f-enc').value)return erreur('Les deux nouveaux mots de passe sont différents.');try{await changerMotDePasse($('f-actuel').value,n);toast('Mot de passe changé');return true}catch(e){return erreur(/credential|wrong/.test(e?.code)?'Le mot de passe actuel est incorrect.':raison(e))}}}},
@@ -550,6 +577,11 @@ function compter(){const but=montre();cancelAnimationFrame(anim);if($('hsolde'))
   if(calme||vuSolde===but||!couvert()&&document.hidden){vuSolde=but;if($('solde'))$('solde').innerHTML=sf(but);return}
   const de=vuSolde,t0=performance.now();const pas=t=>{if(couvert()){anim=requestAnimationFrame(u=>{compter()});return}const p=Math.max(0,Math.min(1,(t-t0)/900));vuSolde=p<1?Math.round(de+(but-de)*(1-(1-p)**4)):but;if($('solde'))$('solde').innerHTML=sf(vuSolde);if(p<1)anim=requestAnimationFrame(pas)};anim=requestAnimationFrame(pas)}
 const couvert=()=>!!$('ouv')||!$('att').hidden;
+/* la pastille du bas glisse jusqu'à la rubrique choisie */
+let gx=0,gw=0,gr2=0;function glisser(saut){const n=$('nav');cancelAnimationFrame(gr2);const pas=()=>{const e=n.querySelector('[aria-current=page]');if(!e||!e.offsetWidth)return;const x=e.offsetLeft,w=e.offsetWidth,k=saut||calme||!gw?1:.22;gx+=(x-gx)*k;gw+=(w-gw)*k;n.style.setProperty('--gx',gx+'px');n.style.setProperty('--gw',gw+'px');if(Math.abs(x-gx)+Math.abs(w-gw)>.4||performance.now()<fin)gr2=requestAnimationFrame(pas)},fin=performance.now()+(saut?0:450);pas()}
+addEventListener('resize',()=>glisser(1));
+/* onde au toucher */
+addEventListener('pointerdown',e=>{const b=!calme&&e.target.closest('.btn,.btn2,.ronds button,.duo button,.tuile,.moi,.poche .carte,.zc');if(!b||b.disabled)return;const c=b.getBoundingClientRect(),d=Math.max(c.width,c.height)*2,i=document.createElement('i');i.className='onde2';i.style.cssText=`width:${d}px;height:${d}px;left:${e.clientX-c.left-d/2}px;top:${e.clientY-c.top-d/2}px`;b.classList.add('ondoie');b.append(i);i.addEventListener('animationend',()=>i.remove());setTimeout(()=>i.remove(),900)},{passive:true});
 let te;function entree(){const a=$('app');a.classList.remove('entre');void a.offsetWidth;a.classList.add('entre');const h=$('hero');h.classList.remove('entre');void h.offsetWidth;h.classList.add('entre');clearTimeout(te);te=setTimeout(()=>{a.classList.remove('entre');h.classList.remove('entre')},1900);nombres()}
 function nombres(){if(calme)return;const l=[...document.querySelectorAll('#app [data-n]')].filter(e=>+e.dataset.n),t0=performance.now();if(!l.length)return;const pas=t=>{const p=Math.min(1,Math.max(0,(t-t0)/1000)),q=1-(1-p)**4;for(const e of l)if(e.isConnected){const v=Math.round(e.dataset.n*q);e.textContent=e.dataset.m==='%'?v+' %':e.dataset.m?fn(v):fm(v)}if(p<1)requestAnimationFrame(pas)};requestAnimationFrame(pas)}
 /* petites cases dorées qui jaillissent après un paiement */
@@ -570,12 +602,14 @@ function bienvenue(){if($('att').hidden)return;const n=moi&&!moi.email.startsWit
 addEventListener('scroll',()=>document.body.classList.toggle('bas',st.v==='accueil'&&scrollY>150),{passive:true});
 
 /* ---------- rendu ---------- */
+let ong='';
 function rendre(){
   if(!fini)return;if(!visible(st.v))st.v='accueil';for(const v of VUES)$('n-'+v[0]).hidden=!visible(v[0]);indexer();if(!$('dlg').open||!/^reglages/.test(ouvert?.x||''))teinte(D.reglages.couleur||'bleu');
-  $('nomc').textContent=nomC();$('salut').textContent=moi.email.startsWith(moi.nom)?'Bonjour':'Bonjour '+moi.nom.split(' ')[0];document.body.classList.toggle('acc',st.v==='accueil');document.body.classList.toggle('vb',st.v==='stats');document.body.classList.toggle('sim',simple());$('nav').parentElement.hidden=fam();document.body.classList.toggle('lit',!peut);document.body.classList.toggle('bas',st.v==='accueil'&&scrollY>150);for(const v of VUES)$('n-'+v[0]).toggleAttribute('aria-current',0),v[0]===st.v?$('n-'+v[0]).setAttribute('aria-current','page'):$('n-'+v[0]).removeAttribute('aria-current');
+  $('nomc').textContent=nomC();$('salut').textContent=moi.email.startsWith(moi.nom)?'Bonjour':'Bonjour '+moi.nom.split(' ')[0];document.body.classList.toggle('acc',st.v==='accueil');document.body.classList.toggle('vb',st.v==='stats');document.body.classList.toggle('sim',simple());document.body.classList.toggle('lit',!peut);document.body.classList.toggle('bas',st.v==='accueil'&&scrollY>150);for(const v of VUES)$('n-'+v[0]).toggleAttribute('aria-current',0),v[0]===st.v?$('n-'+v[0]).setAttribute('aria-current','page'):$('n-'+v[0]).removeAttribute('aria-current');
   const f=document.activeElement,id=f?.id,p=f?.selectionStart,sc=[...document.querySelectorAll('#app .chips,#app .scroll')].map(x=>x.scrollLeft);
   if(st.v!=='accueil')$('hero').innerHTML='';if(parle()&&speechSynthesis.speaking)speechSynthesis.cancel();
   $('app').innerHTML=(panne?`<p class="err" style="margin-bottom:20px">${panne}</p>`:'')+V[st.v]();
+  if(ong!==st.v+simple()){ong=st.v+simple();glisser()}
   document.querySelectorAll('#app .chips,#app .scroll').forEach((x,k)=>{if(sc[k])x.scrollLeft=sc[k]});
   if(id&&$('app').contains($(id))&&!$('dlg').open){$(id).focus({preventScroll:true});try{if(p!=null)$(id).setSelectionRange(p,p)}catch{}}
 }
@@ -608,13 +642,14 @@ $('fporte').addEventListener('submit',async e=>{e.preventDefault();const b=e.tar
 
 /* ---------- données de la session ---------- */
 let arrets=[],arretC=null,arretA=null,uid=null,enInscription=false;
-function vider(){arrets.forEach(f=>f());arrets=[];arretC?.();arretC=null;arretA?.();arretA=null;acces=[];moi=null;uid=null;peut=false;fini=false;panne='';comptes=[];tousComptes=[];sgn=null;for(const k in charge)delete charge[k];D.membres=[];D.cotisations=[];D.operations=[];D.reglages={};fermer();vuSolde=0;$('app').innerHTML='<div class="sk" aria-label="Chargement">'+'<i></i>'.repeat(7)+'</div>';$('hero').innerHTML=''}
+function vider(){arrets.forEach(f=>f());arrets=[];arretC?.();arretC=null;arretA?.();arretA=null;acces=[];moi=null;uid=null;peut=false;fini=false;panne='';comptes=[];tousComptes=[];sgn=null;bur=null;ecritB='';pretB.a=pretB.c=0;for(const k in charge)delete charge[k];D.membres=[];D.cotisations=[];D.operations=[];D.reglages={};fermer();vuSolde=0;$('app').innerHTML='<div class="sk" aria-label="Chargement">'+'<i></i>'.repeat(7)+'</div>';$('hero').innerHTML=''}
 function charger(){
   const pret=k=>{charge[k]=1;if(!fini&&['membres','cotisations','operations','reglages'].every(c=>charge[c])){fini=true;rendre();pretAVoir();bienvenue()}else bientot()};
   const ko=e=>{if(!uid)return;panne=e?.code==='permission-denied'?'Votre accès a changé. Rechargez la page.':'Une partie des données est inaccessible. Rechargez la page pour réessayer.';if(fini)rendre();else $('app').innerHTML=`<p class="err">${panne}</p>`;pretAVoir();cacher()};
   if(fam())charge.operations=1;
   for(const c of fam()?['membres','cotisations']:['membres','cotisations','operations'])arrets.push(suivreCollection(c,l=>{D[c]=l;pret(c)},ko));
   if(peut)arrets.push(suivreDoc('reglages/signature',d=>{sgn=d},()=>{}));
+  arrets.push(suivreDoc('reglages/bureau',d=>{bur=d||{};suivreBureau();if(fini&&st.v==='bureau')bientot()},()=>{}));
   arrets.push(suivreDoc('reglages/general',d=>{D.reglages=d||{};pret('reglages')},ko));
 }
 function entrer(user){
@@ -628,7 +663,7 @@ function entrer(user){
     if(!f.actif){await deconnecter();porte('entrer','Votre accès a été désactivé par le responsable.');return}
     if(moi&&(moi.role==='famille')!==(f.role==='famille')){location.reload();return}
     const premier=!moi;moi={...f,uid};peut=['responsable','gestionnaire'].includes(f.role);
-    const maj=()=>{if(ouvert&&/^(comptes?|acc)(:|$)/.test(ouvert.x)&&ouvert.w.v)ouvrir(ouvert.x)};if(chef()&&!arretC){arretC=suivreComptes((l,t)=>{comptes=l;tousComptes=t;maj()},()=>{});arretA=suivreAcces(l=>{acces=l;maj()},()=>{})}
+    const maj=()=>{if(ouvert&&/^(comptes?|acc)(:|$)/.test(ouvert.x)&&ouvert.w.v)ouvrir(ouvert.x)};if(chef()&&!arretC){arretC=suivreComptes((l,t)=>{comptes=l;tousComptes=t;pretB.c=1;suivreBureau();maj()},()=>{});arretA=suivreAcces(l=>{acces=l;pretB.a=1;suivreBureau();maj()},()=>{})}
     if(premier){document.body.classList.remove('ferme');noterConnexion(uid).catch(()=>{});charger()}else bientot();
   },()=>{if(!uid)return;pretAVoir();cacher();pmsg('Connexion impossible pour le moment. Vérifiez le réseau, puis rechargez la page.')}));
 }
