@@ -27,7 +27,7 @@ Un homme cotise 2 000 F et une femme 1 000 F par mois. Chaque cotisation est à 
 
 Ceux qui consultent seulement ont une vue simple : grands symboles, vert pour payé, rouge pour en retard, gris pour pas encore, et un bouton qui lit le résumé à voix haute. Le bouton « Installer l'application » place l'icône sur l'écran d'accueil.
 
-La couleur de base est le bleu ; le responsable peut en choisir une autre dans les réglages. Le bouton à côté des réglages passe du mode clair au mode sombre ; sans choix, l'application suit l'appareil. Un appui sur le portrait ouvre la date du prochain ziar.
+La couleur de base est le bleu ; le responsable peut en choisir une autre dans les réglages. Le bouton à côté des réglages passe du mode clair au mode sombre ; sans choix, l'application suit l'appareil. La rubrique **Bureau** montre à tous les postes et les personnes ; elle suit la gestion des comptes. Un appui sur le portrait ouvre la date du prochain ziar.
 
 ## Reçus
 

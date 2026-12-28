@@ -80,6 +80,7 @@ service cloud.firestore {
       allow get: if (id != 'signature' && actif()) || remplit();
       allow list: if false;
       allow write: if responsable() && (id == 'general'
+        || (id == 'bureau' && n().liste is list && n().liste.size() <= 80 && n().fixe is list && n().fixe.size() <= 20)
         || (id == 'signature' && (request.resource == null || (n().image is string && n().image.size() < 300000
             && n().image.matches('data:image/png;base64,[A-Za-z0-9+/=]+') && texte('nom', 100)))));
     }
