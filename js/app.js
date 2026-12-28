@@ -475,7 +475,8 @@ classer(){const l=()=>{const q=norm($('f-cq')?.value||'');return tri(D.membres).
 comptage(){const n=k=>D.membres.filter(m=>rang(m)===k).length;return`<b>${n('')} à classer</b> sur ${D.membres.length}. Petits-fils et petites-filles : ${n('petit')}. Juniors : ${n('enfant')}.`},
 confirmer(t,x,b,act,arg){return{v:1,h:tete(t)+`<p>${esc(x)}</p><div class="row"><button class="btn" data-a="${act}" data-x="${esc(arg)}">${esc(b)}</button><button class="btn2" data-a="fermer">Garder</button></div>`}}
 };
-const url=c=>location.origin+location.pathname+'?acces='+c,wa=t=>'https://wa.me/?text='+encodeURIComponent(t),roleDe=p=>/tr[ée]sor/i.test(p)?'gestionnaire':'lecteur',suite=()=>1+Math.max(0,...acces.map(a=>a.ordre||0));
+/* depuis l'aperçu local, les liens à envoyer gardent l'adresse publique */
+const SITE=/^(localhost|127\.|\[|192\.168\.|10\.)/.test(location.hostname)?'https://layeuh99.github.io/caisse-familiale/':location.origin+location.pathname.replace(/index\.html$/,''),url=c=>SITE+'?acces='+c,wa=t=>'https://wa.me/?text='+encodeURIComponent(t),roleDe=p=>/tr[ée]sor/i.test(p)?'gestionnaire':'lecteur',suite=()=>1+Math.max(0,...acces.map(a=>a.ordre||0));
 const joursZiar=()=>{const d=D.reglages.ziar?.date;return d&&d>=auj()?Math.round((new Date(d+'T12:00')-new Date(auj()+'T12:00'))/864e5):null};
 const carteZiar=()=>{const j=joursZiar(),z=D.reglages.ziar;return j==null?'':`<button class="zc" data-a="dlg" data-x="ziar"><img src="icons/portrait.png" alt="" width="52" height="52"><span><b>Prochain ziar</b><br>${fd(z.date)}${z.lieu?', '+esc(z.lieu):''}</span><span class="r"><b class="gros">${j?fn(j):'Jour J'}</b>${j?`<br>${j>1?'jours':'jour'}`:''}</span></button>`};
 const payer=()=>{const g=D.reglages,l=[g.wave&&`Wave : ${g.wave}`,g.om&&`Orange Money : ${g.om}`].filter(Boolean);return l.length?`\n\nPour payer :\n${l.join('\n')}${g.titulaire?`\nau nom de ${g.titulaire}`:''}\nEnvoie ensuite la référence ou la capture du paiement.`:''};
