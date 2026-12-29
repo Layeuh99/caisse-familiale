@@ -1,7 +1,7 @@
 // Connexion Firebase. Ces valeurs sont publiques par nature : ce sont les
 // règles de firestore.rules qui protègent les données, pas ces clés.
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
-import { initializeFirestore } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { initializeApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
+import { initializeFirestore } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyD1oKyEUew-z0_j16_A7Eh-FFQanNPUM0c",

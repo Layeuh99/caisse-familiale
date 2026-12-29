@@ -1,6 +1,6 @@
 // Comptes : chacun s'inscrit avec un lien et choisit son nom d'utilisateur et
 // son mot de passe. Le lien fixe le rôle ; les règles Firestore le vérifient.
-import { doc, setDoc, updateDoc, deleteDoc, getDocFromServer, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+import { doc, setDoc, updateDoc, deleteDoc, getDocFromServer, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { db } from "./firebase-config.js";
 import { suivreCollection, suivreConfirme } from "./base.js";
 

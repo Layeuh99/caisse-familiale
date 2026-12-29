@@ -95,8 +95,17 @@ function repartir(m,i,somme){const l=[];for(let n=0;n<120&&somme>0;n++,i++){cons
 
 /* ---------- écriture ---------- */
 const now=()=>new Date().toISOString();
-async function ecrire(taches){ // [{c,id,op,data}]
+/* Téléphone et note des membres : rangés à part, dans « prive », que les visiteurs de la famille ne peuvent pas lire.
+   priv reste nul tant que la base ne connaît pas cette règle : la fiche garde alors ces champs. */
+let priv=null,mbrut=[],range=false;
+const fusion=()=>{D.membres=priv?mbrut.map(m=>priv[m.id]?{...m,tel:priv[m.id].tel||m.tel||'',note:priv[m.id].note||m.note||''}:m):mbrut};
+const separer=l=>!priv?l:l.flatMap(t=>{if(t.c!=='membres')return[t];if(t.op==='del')return priv[t.id]?[t,{c:'prive',id:t.id,op:'del'}]:[t];const d=t.data;if(!('tel'in d)&&!('note'in d))return[t];
+  const p={tel:d.tel??priv[t.id]?.tel??'',note:d.note??priv[t.id]?.note??''};return[...(p.tel||p.note||priv[t.id]?[{c:'prive',id:t.id,data:p}]:[]),{...t,data:{...d,tel:'',note:''}}]});
+async function ranger(){if(range||!chef()||!priv||!charge.membres)return;const l=mbrut.filter(m=>m.tel||m.note);if(!l.length)return;range=true;try{await ecrire(l.map(m=>({c:'membres',id:m.id,op:'upd',data:{tel:m.tel||'',note:m.note||''}})))}catch{}range=false}
+async function ecrire(taches){taches=separer(taches); // [{c,id,op,data}]
   if(!fini)throw{code:'attente'};
+  /* les champs privés d'abord : rien n'est effacé de la fiche avant d'être rangé */
+  const pv=t=>t.c==='prive'&&t.op!=='del';if(taches.some(pv)&&!taches.every(pv)){await ecrire(taches.filter(pv));taches=taches.filter(t=>!pv(t))}
   for(let i=0;i<taches.length;i+=10)await Promise.all(taches.slice(i,i+10).map(t=>ecrireUn(t,moi)));
 }
 const raison=e=>({attente:'Les données ne sont pas encore chargées. Réessayez dans un instant.','hors-ligne':'Pas de réseau. Rien n’a été enregistré.',unavailable:'Le réseau est trop lent. Vérifiez dans la liste avant de recommencer.','permission-denied':'Enregistrement refusé : votre compte n’a pas ce droit.','not-found':'Cet élément n’existe plus.','resource-exhausted':'La limite gratuite du jour est atteinte. Réessayez demain.','auth/invalid-email':'Cette adresse mail n’est pas valide.','auth/missing-password':'Saisissez votre mot de passe.','auth/invalid-credential':'Nom d’utilisateur ou mot de passe incorrect.','auth/wrong-password':'Mot de passe incorrect.','auth/user-not-found':'Nom d’utilisateur ou mot de passe incorrect.','auth/user-disabled':'Ce compte est désactivé.','auth/email-already-in-use':'Un compte existe déjà avec cette adresse, hors de la caisse. Il faut le supprimer dans la console Firebase, puis recommencer.','auth/too-many-requests':'Trop d’essais. Attendez quelques minutes.','auth/quota-exceeded':'La limite de mails du jour est atteinte. Réessayez demain.','auth/network-request-failed':'Pas de réseau. Réessayez.','auth/weak-password':'Ce mot de passe est trop simple.'}[e?.code]||'Enregistrement impossible. Vérifiez la connexion puis réessayez.');
@@ -677,12 +686,13 @@ $('fporte').addEventListener('submit',async e=>{e.preventDefault();const b=e.tar
 
 /* ---------- données de la session ---------- */
 let arrets=[],arretC=null,arretA=null,uid=null,enInscription=false;
-function vider(){arrets.forEach(f=>f());arrets=[];arretC?.();arretC=null;arretA?.();arretA=null;acces=[];moi=null;uid=null;peut=false;fini=false;panne='';comptes=[];tousComptes=[];sgn=null;bur=null;ecritB='';pretB.a=pretB.c=0;for(const k in charge)delete charge[k];D.membres=[];D.cotisations=[];D.operations=[];D.reglages={};fermer();vuSolde=0;$('app').innerHTML='<div class="sk" aria-label="Chargement">'+'<i></i>'.repeat(7)+'</div>';$('hero').innerHTML=''}
+function vider(){arrets.forEach(f=>f());arrets=[];arretC?.();arretC=null;arretA?.();arretA=null;acces=[];moi=null;uid=null;peut=false;fini=false;panne='';comptes=[];tousComptes=[];sgn=null;priv=null;mbrut=[];bur=null;ecritB='';pretB.a=pretB.c=0;for(const k in charge)delete charge[k];D.membres=[];D.cotisations=[];D.operations=[];D.reglages={};fermer();vuSolde=0;$('app').innerHTML='<div class="sk" aria-label="Chargement">'+'<i></i>'.repeat(7)+'</div>';$('hero').innerHTML=''}
 function charger(){
-  const pret=k=>{charge[k]=1;if(!fini&&['membres','cotisations','operations','reglages'].every(c=>charge[c])){fini=true;rendre();pretAVoir();bienvenue()}else bientot()};
+  const pret=k=>{charge[k]=1;if(!fini&&['membres','cotisations','operations','reglages'].every(c=>charge[c])){fini=true;rendre();pretAVoir();bienvenue();ranger()}else bientot()};
   const ko=e=>{if(!uid)return;panne=e?.code==='permission-denied'?'Votre accès a changé. Rechargez la page.':'Une partie des données est inaccessible. Rechargez la page pour réessayer.';if(fini)rendre();else $('app').innerHTML=`<p class="err">${panne}</p>`;pretAVoir();cacher()};
   if(fam())charge.operations=1;
-  for(const c of fam()?['membres','cotisations']:['membres','cotisations','operations'])arrets.push(suivreCollection(c,l=>{D[c]=l;pret(c)},ko));
+  for(const c of fam()?['membres','cotisations']:['membres','cotisations','operations'])arrets.push(suivreCollection(c,l=>{if(c==='membres'){mbrut=l;fusion()}else D[c]=l;pret(c);if(c==='membres')ranger()},ko));
+  if(!fam())arrets.push(suivreCollection('prive',l=>{priv=Object.fromEntries(l.map(x=>[x.id,x]));fusion();if(fini)bientot();ranger()},()=>{}));
   if(peut)arrets.push(suivreDoc('reglages/signature',d=>{sgn=d},()=>{}));
   arrets.push(suivreDoc('reglages/bureau',d=>{bur=d||{};suivreBureau();if(fini&&st.v==='bureau')bientot()},()=>{}));
   arrets.push(suivreDoc('reglages/general',d=>{D.reglages=d||{};pret('reglages')},ko));

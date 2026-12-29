@@ -1,9 +1,9 @@
-import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
+import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import {
   getAuth, initializeAuth, inMemoryPersistence, signInWithEmailAndPassword, createUserWithEmailAndPassword,
   deleteUser, sendPasswordResetEmail, reauthenticateWithCredential, updatePassword, EmailAuthProvider,
   onAuthStateChanged, signOut,
-} from "https://www.gstatic.com/firebasejs/10.13.0/firebase-auth.js";
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { app } from "./firebase-config.js";
 
 export const auth = app && getAuth(app);

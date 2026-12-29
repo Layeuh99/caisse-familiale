@@ -2,7 +2,7 @@
 // auteur, ainsi que l'heure du serveur ; les règles le vérifient.
 import {
   collection, doc, onSnapshot, setDoc, updateDoc, deleteDoc, serverTimestamp,
-} from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+} from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { db } from "./firebase-config.js";
 
 export const nid = () => doc(collection(db, "x")).id;
