@@ -61,6 +61,10 @@ Avec Tomcat démarré : http://localhost:8080/caisse-familiale/
 - `firestore.rules` : droits d'accès
 - `sw.js` : ouverture avec un réseau faible
 
+## Message du mois
+
+Les trésoriers publient un texte, une voix (2 minutes au plus) ou les deux. `js/son.js` convertit l'audio en MP3 léger, rangé dans `sons` ; le texte est dans `messages`.
+
 ## Sécurité
 
 - `firestore.rules` décide de tout : l'application ne fait qu'afficher. À publier dans la console Firebase après chaque changement.
