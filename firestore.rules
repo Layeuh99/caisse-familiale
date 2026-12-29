@@ -39,11 +39,22 @@ service cloud.firestore {
           && n().cat in ['H', 'F'] && mois(n().debut)
           && (n().get('fin', '') == '' || mois(n().fin))
           && n().get('exempt', []) is list && n().get('exempt', []).size() <= 240
+          && n().get('lien', '') in ['', 'petit', 'enfant']
+          && (n().get('inactif', '') == '' || mois(n().inactif))
           && texte('tel', 40) && texte('note', 500);
       }
       allow read: if actif();
       allow create: if remplit() && ok() && creeSigne();
       allow update: if remplit() && ok() && modifSigne();
+      allow delete: if responsable();
+    }
+
+    // Téléphone et note d'un membre : invisibles pour les visiteurs de la famille.
+    match /prive/{id} {
+      allow read: if bureau();
+      allow create, update: if remplit() && n().keys().hasOnly(['tel', 'note', 'par', 'parNom', 'srv'])
+        && texte('tel', 40) && texte('note', 500)
+        && n().srv == request.time && n().par == request.auth.uid && n().parNom == fiche().nom;
       allow delete: if responsable();
     }
 

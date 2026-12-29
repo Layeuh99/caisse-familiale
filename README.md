@@ -60,3 +60,9 @@ Avec Tomcat démarré : http://localhost:8080/caisse-familiale/
 - `js/recu.js` : reçus et justificatifs en PDF, avec jsPDF 4.2.1 (licence MIT)
 - `firestore.rules` : droits d'accès
 - `sw.js` : ouverture avec un réseau faible
+
+## Sécurité
+
+- `firestore.rules` décide de tout : l'application ne fait qu'afficher. À publier dans la console Firebase après chaque changement.
+- Le téléphone et la note d'un membre sont dans `prive`, invisible pour les visiteurs de la famille.
+- `index.html` limite les scripts et les connexions (Content-Security-Policy). Si un script intégré change, recalculer son empreinte `sha256`.
