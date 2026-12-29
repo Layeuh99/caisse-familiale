@@ -1,7 +1,7 @@
 // Accès à Firestore. Chaque écriture porte l'identifiant et le nom de son
 // auteur, ainsi que l'heure du serveur ; les règles le vérifient.
 import {
-  collection, doc, onSnapshot, setDoc, updateDoc, deleteDoc, serverTimestamp,
+  collection, doc, getDoc, onSnapshot, setDoc, updateDoc, deleteDoc, serverTimestamp,
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-firestore.js";
 import { db } from "./firebase-config.js";
 
@@ -30,3 +30,4 @@ export const suivreConfirme = (chemin, f, ko) => onSnapshot(doc(db, chemin), { i
   if (s.metadata.hasPendingWrites || (s.metadata.fromCache && !s.exists())) return;
   f(s.exists() ? s.data() : null);
 }, ko);
+export const lireDoc = async (chemin) => { const s = await avecDelai(getDoc(doc(db, chemin))); return s.exists() ? s.data() : null; };

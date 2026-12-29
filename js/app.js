@@ -1,8 +1,9 @@
 /* ---------- outils ---------- */
 import{configure}from'./firebase-config.js';
 import{connecter,deconnecter,suivreConnexion,envoyerLien,changerMotDePasse,creerCompte,inscrire,versMail,versNom,parNomSeul}from'./auth.js';
-import{nid,ecrireUn,suivreCollection,suivreDoc}from'./base.js';
+import{nid,ecrireUn,suivreCollection,suivreDoc,lireDoc}from'./base.js';
 import{ROLES,DROITS,suivreMoi,suivreComptes,noterConnexion,devenirResponsable,modifierCompte,suivreAcces,lireAcces,creerAcces,modifierAcces,supprimerAcces,rejoindre}from'./comptes.js';
+import{MAX,microPossible,ouvrirMicro,versMp3,adresse}from'./son.js';
 import{enLettres,pdfRecu,preparerSignature}from'./recu.js';
 const $=i=>document.getElementById(i);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -108,7 +109,7 @@ async function ecrire(taches){taches=separer(taches); // [{c,id,op,data}]
   const pv=t=>t.c==='prive'&&t.op!=='del';if(taches.some(pv)&&!taches.every(pv)){await ecrire(taches.filter(pv));taches=taches.filter(t=>!pv(t))}
   for(let i=0;i<taches.length;i+=10)await Promise.all(taches.slice(i,i+10).map(t=>ecrireUn(t,moi)));
 }
-const raison=e=>({attente:'Les données ne sont pas encore chargées. Réessayez dans un instant.','hors-ligne':'Pas de réseau. Rien n’a été enregistré.',unavailable:'Le réseau est trop lent. Vérifiez dans la liste avant de recommencer.','permission-denied':'Enregistrement refusé : votre compte n’a pas ce droit.','not-found':'Cet élément n’existe plus.','resource-exhausted':'La limite gratuite du jour est atteinte. Réessayez demain.','auth/invalid-email':'Cette adresse mail n’est pas valide.','auth/missing-password':'Saisissez votre mot de passe.','auth/invalid-credential':'Nom d’utilisateur ou mot de passe incorrect.','auth/wrong-password':'Mot de passe incorrect.','auth/user-not-found':'Nom d’utilisateur ou mot de passe incorrect.','auth/user-disabled':'Ce compte est désactivé.','auth/email-already-in-use':'Un compte existe déjà avec cette adresse, hors de la caisse. Il faut le supprimer dans la console Firebase, puis recommencer.','auth/too-many-requests':'Trop d’essais. Attendez quelques minutes.','auth/quota-exceeded':'La limite de mails du jour est atteinte. Réessayez demain.','auth/network-request-failed':'Pas de réseau. Réessayez.','auth/weak-password':'Ce mot de passe est trop simple.'}[e?.code]||'Enregistrement impossible. Vérifiez la connexion puis réessayez.');
+const raison=e=>({attente:'Les données ne sont pas encore chargées. Réessayez dans un instant.','hors-ligne':'Pas de réseau. Rien n’a été enregistré.','son-illisible':'Ce fichier audio ne peut pas être lu sur ce téléphone. Essayez de l’enregistrer directement ici.','son-court':'L’enregistrement est trop court.','son-long':'L’audio dépasse 2 minutes. Choisissez un message plus court.','son-muet':'On n’entend rien. Vérifiez le micro et recommencez.',unavailable:'Le réseau est trop lent. Vérifiez dans la liste avant de recommencer.','permission-denied':'Enregistrement refusé : votre compte n’a pas ce droit.','not-found':'Cet élément n’existe plus.','resource-exhausted':'La limite gratuite du jour est atteinte. Réessayez demain.','auth/invalid-email':'Cette adresse mail n’est pas valide.','auth/missing-password':'Saisissez votre mot de passe.','auth/invalid-credential':'Nom d’utilisateur ou mot de passe incorrect.','auth/wrong-password':'Mot de passe incorrect.','auth/user-not-found':'Nom d’utilisateur ou mot de passe incorrect.','auth/user-disabled':'Ce compte est désactivé.','auth/email-already-in-use':'Un compte existe déjà avec cette adresse, hors de la caisse. Il faut le supprimer dans la console Firebase, puis recommencer.','auth/too-many-requests':'Trop d’essais. Attendez quelques minutes.','auth/quota-exceeded':'La limite de mails du jour est atteinte. Réessayez demain.','auth/network-request-failed':'Pas de réseau. Réessayez.','auth/weak-password':'Ce mot de passe est trop simple.'}[e?.code]||'Enregistrement impossible. Vérifiez la connexion puis réessayez.');
 const TE=$('toast');let tt;function toast(t,b,f,bon){const e=TE;($('dlg').open?$('dlg'):document.body).append(e);e.textContent='';const s=document.createElement('span');s.textContent=t;e.append(s);if(b){const k=document.createElement('button');k.textContent=b;k.onclick=()=>{e.hidden=true;f()};e.append(k)}e.classList.toggle('bon',!!bon);e.hidden=false;clearTimeout(tt);tt=setTimeout(()=>e.hidden=true,b?8000:4000)}
 const faire=async(t,msg,b,f)=>{try{await ecrire(t);if(msg)toast(msg,b,f,1);return true}catch(e){toast(raison(e));return false}};
 async function copier(t){try{await navigator.clipboard.writeText(t);toast('Texte copié')}catch{toast('Copie refusée : sélectionnez le texte à la main')}}
@@ -164,17 +165,17 @@ accueil(){
   const oeil=`<button class="oeil" id="boeil" data-a="oeil" aria-label="Masquer le solde" aria-pressed="${document.body.classList.contains('cache')}">${ic('<path d="M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12z"/><circle cx="12" cy="12" r="3"/>')}</button>`,mvt=dm?(dm>0?'+':'−')+fm(Math.abs(dm))+' pour '+ml(c):'';
   $('hero').innerHTML=`<div class="hero"><div class="w"><div class="poche" id="poche"><button class="carte" data-a="dlg" data-x="ziar"><img src="icons/portrait.png" alt="" width="30" height="30"><b>${esc(nomC())}</b><span>${pl(l.length,'cotisant')}</span></button><svg class="cuir" aria-hidden="true"><defs><linearGradient id="gc" x2="0" y2="1"><stop class="g1"/><stop class="g2" offset="1"/></linearGradient><filter id="grain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2"/><feColorMatrix values="0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .22 -.05"/><feComposite in2="SourceGraphic" operator="in"/></filter></defs><path/><path class="gr"/><path class="cou"/><circle r="6" cy="30"/><circle r="6" cy="30"/></svg>
   <div class="dd"><p>${fam()?'Versé pour '+ml(c):'Solde de la caisse'}</p><div class="sl"><p class="big" id="solde">${sf(vuSolde)}</p>${oeil}</div>${mvt&&!fam()?`<p class="mvt">${mvt}</p>`:''}</div></div>
-  <div class="ronds">${simple()?bEcoute():(fam()?'':rond('recap:'+c,'Message du mois','<path d="M4 5h16v11H10l-5 4v-4H4z"/>'))+(rond('ziar','Ziar','<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>'))}</div></div></div>`;coudre();
+  <div class="ronds">${simple()?bEcoute():(fam()?'':rond('messages','Message du mois','<path d="M4 5h16v11H10l-5 4v-4H4z"/>'))+(rond('ziar','Ziar','<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>'))}</div></div></div>`;coudre();
   compter();
   if(!D.membres.length)return vide();
-  if(simple())return carteInstal()+vueSimple();
+  if(simple())return carteMsg()+carteInstal()+vueSimple();
   const ret=tri(D.membres).map(m=>({m,r:retards(m)})).filter(x=>x.r.length).sort((x,y)=>doit(y.m)-doit(x.m)),dette=S(ret,x=>doit(x.m)),av=S(X.cot.filter(x=>mi(x.mois)>c),x=>x.montant);
   const j=Math.round((new Date(limite(c)+'T12:00')-new Date(auj()+'T12:00'))/864e5),jl=+limite(c).slice(8);
   const mur=(k,n)=>{const q=[...l].sort((x,y)=>paye(etat(x,c))-paye(etat(y,c))),y=moisStat(c,q),v=st['mur'+k]||q.length<=12?q:q.slice(0,8);return q.length?`<div class="mur"><p class="row sp"><b>${n}</b><span class="mu">${y.ok} sur ${y.n}, ${fm(y.ver)}</span></p><div class="pieces">${v.map((m,z)=>{const e=etat(m,c);return`<button class="p-${e}" style="--n:${Math.min(z,20)}" data-a="dlg" data-x="case:${esc(m.id)}:${c}" aria-label="${esc(m.nom)}, ${ETAT[e].toLowerCase()}"><i>${paye(e)?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>':esc(ini(m.nom))}</i><span>${esc(court(m))}</span></button>`}).join('')}</div>${q.length>12?`<button class="lnk" data-a="mur" data-x="${k}">${st['mur'+k]?'Réduire':`Voir les ${q.length} ${n.toLowerCase()}`}</button>`:''}</div>`:''};
   const tu=(x,n,t,k,d,m)=>`<button class="tuile ${k}" data-a="tuile" data-x="${x}"><svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg><b data-n="${n}" data-m="${m||''}">${m?fn(n):fm(n)}</b><span>${t}</span></button>`;
   const der=derniers(4);
   const R=2*Math.PI*52;
-  return carteInstal()+`<div class="col1"><section class="dm"><div class="row sp"><h2>Derniers paiements</h2>${fam()?'':'<button class="voir" data-a="toutvoir">Tout voir</button>'}</div>${der.map(ligneP).join('')||'<p class="mu">Rien d’enregistré pour l’instant.</p>'}</section>
+  return carteMsg()+carteInstal()+`<div class="col1"><section class="dm"><div class="row sp"><h2>Derniers paiements</h2>${fam()?'':'<button class="voir" data-a="toutvoir">Tout voir</button>'}</div>${der.map(ligneP).join('')||'<p class="mu">Rien d’enregistré pour l’instant.</p>'}</section>
   <section class="mois1"><div class="row sp"><h2>${cap(ml(c))}</h2><span class="cd ${j<0?'ko':j<=3?'wa':''}">${j>1?`Encore ${j} jours, limite le ${jl}`:j===1?`Dernier jour demain, le ${jl}`:j===0?'Dernier jour pour payer':`Limite du ${jl} dépassée`}</span></div>
   <div class="tb"><svg class="roue" viewBox="0 0 120 120" role="img" aria-label="${p} % encaissé"><circle cx="60" cy="60" r="52"/><circle class="v" cx="60" cy="60" r="52" stroke-dasharray="${R*p/100} ${R}" style="--R:${R}" ${p?'':'opacity="0"'}/><text x="60" y="64" id="rp" data-n="${p}" data-m="%">${p} %</text><text class="s" x="60" y="82">encaissé</text></svg>
   <div><p><b class="gros" data-n="${s.ver}">${fm(s.ver)}</b></p><p class="mu">sur ${fm(s.du)} attendus</p><p style="margin-top:8px;font-weight:600">${s.du-s.util?`Il reste ${fm(s.du-s.util)} à recevoir`:s.du?'Tout le monde a payé':'Rien n’est attendu'}</p></div></div>
@@ -252,6 +253,8 @@ const lui=()=>{const l=D.membres.filter(m=>!parti(m)),c=pref('moi');return c==='
 const parle=()=>'speechSynthesis'in window&&typeof SpeechSynthesisUtterance==='function';
 const bEcoute=()=>parle()?`<button data-a="ecouter" id="becoute"><span>${pict('son')}</span>Écouter</button>`:'';
 function phrase(){
+  const mt=st.v==='accueil'&&carteMsg()&&triMsg()[0];return(mt&&mt.texte?`Message du mois. ${mt.texte}. `:'')+phrase1()}
+function phrase1(){
   if(st.v==='bureau')return'Le bureau. '+[...(bur?.liste||[])].sort((a,b)=>pole(a.poste)-pole(b.poste)||second(a.poste)-second(b.poste)).map(x=>`${x.poste} : ${x.nom}.`).join(' ');
   if(st.v==='argent'){const e=S(X.cot,c=>c.montant)+S(X.ops.filter(o=>o.sens==='entree'),o=>o.montant),d=S(X.ops.filter(o=>o.sens==='sortie'),o=>o.montant);return`Argent entré : ${e} francs. Argent sorti : ${d} francs. Il reste ${solde()} francs dans la caisse.`}
   const i=st.m,l=actifs(i),n=l.filter(m=>paye(etat(m,i))).length,m=lui(),j=+limite(i).slice(8);let t=`${ml(i)}. ${n<2?`${n||'Aucune'} personne a payé`:n+' personnes ont payé'}, sur ${l.length}. `;
@@ -267,6 +270,28 @@ function vueSimple(){
   return`${c}<section class="sv"><div class="mois"><button data-a="mois" data-x="-1" aria-label="Mois précédent" ${i<=DEB?'disabled style="opacity:.35"':''}>‹</button><h2>${cap(ml(i))}</h2><button data-a="mois" data-x="1" aria-label="Mois suivant">›</button></div>
   <div class="duo">${[['ok','ok',n,'ont payé'],['non',depasse(i)?'ko':'att',l.length-n,depasse(i)?'n’ont pas payé':'pas encore']].map(([k,p,v,t])=>`<button class="d-${k==='non'&&!depasse(i)?'att':k}" data-a="sfiltre" data-x="${k}" aria-pressed="${f===k}"><i>${pict(p)}</i><b>${v}</b><span>${t}</span></button>`).join('')}</div></section>
   ${carteZiar()}${gr()}${jr.length&&!f?`<section><h2>Juniors</h2><p class="mu sm">Trop jeunes, ils ne cotisent pas encore.</p><div class="faces">${jr.map((x,z)=>`<div class="fa f-jr" style="--n:${z}"><i>${esc(ini(x.nom))}</i><span>${esc(court(x))}</span></div>`).join('')}</div></section>`:''}`}
+/* ---------- messages : un texte, une voix, ou les deux ---------- */
+let msgs=[],brou=null,micro=null,lect={id:'',a:null,att:false}; // brou : son prêt à publier ; lect : son en cours
+const mmss=n=>Math.floor(n/60)+':'+p2(Math.floor(n%60)),SON={play:'<path d="M8 5.500v13l11-6.500z" fill="currentColor"/>',pause:'<path d="M8 6v12M16 6v12"/>',micro:'<rect x="9" y="3.500" width="6" height="11" rx="3"/><path d="M5.500 11.500a6.500 6.500 0 0013 0M12 18v3"/>',msg:'<path d="M4 5h16v11H10l-5 4v-4H4z"/>',poub:'<path d="M5 7h14M10 7V4.500h4V7M7 7l1 12.500h8L17 7"/>'};
+const MUET='data:audio/wav;base64,UklGRnQAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YVAAAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
+const icS=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${SON[k]}</svg>`;
+const lecteur=(id,m)=>`<div class="son" data-son="${esc(id)}" data-duree="${+m.duree||0}"><button type="button" class="jouer" data-a="jouer" data-x="${esc(id)}" aria-label="Écouter le message">${icS('play')}</button><div class="ondes" aria-hidden="true">${[...String(m.ondes||'').replace(/\D/g,'').padEnd(40,'3').slice(0,40)].map(h=>`<i style="--h:${+h}"></i>`).join('')}</div><b>${mmss(+m.duree||0)}</b></div>`;
+const corpsMsg=m=>`${m.audio?lecteur(m.id,m):''}${m.texte?`<p class="mtx">${esc(m.texte)}</p>`:''}`;
+const triMsg=()=>[...msgs].sort((a,b)=>String(b.cree).localeCompare(String(a.cree)));
+const auteur=m=>`${esc(nomPar(m)||'')}, ${fd(m.date)}`;
+function carteMsg(){const l=triMsg(),m=l[0];if(!m||(new Date(auj())-new Date(m.date))/864e5>40)return'';const neuf=pref('msgvu')!==m.id;
+  return`<section class="msg" data-msg="${esc(m.id)}"><div class="row sp"><h2><span class="mic">${icS(m.audio?'micro':'msg')}</span>Message du mois</h2>${neuf?'<span class="tag neuf1">Nouveau</span>':''}</div>${corpsMsg(m)}<div class="row sp"><span class="mu sm">${auteur(m)}</span>${!m.audio&&parle()?`<button class="btn2" data-a="liremsg" data-x="${esc(m.id)}">${pict('son')}Écouter</button>`:''}</div>${l.length>1?`<button class="lnk" data-a="dlg" data-x="tousmsg">Voir les ${l.length} messages</button>`:''}</section>`}
+/* le son n'est téléchargé qu'au premier appui, puis gardé le temps de la visite */
+const sons={};
+const peindreSon=()=>document.querySelectorAll('[data-son]').forEach(e=>{const moi=e.dataset.son===lect.id,a=lect.a,d=+e.dataset.duree||1,t=moi&&a?a.currentTime:0,joue=moi&&a&&!a.paused;e.classList.toggle('joue',!!joue);e.classList.toggle('charge',moi&&lect.att);const b=e.querySelector('.jouer'),k=joue?'pause':'play';if(b.dataset.k!==k){b.dataset.k=k;b.innerHTML=icS(k);b.setAttribute('aria-label',joue?'Mettre en pause':'Écouter le message')}e.querySelector('b').textContent=mmss(t||d);const n=t/d*40;e.querySelectorAll('.ondes i').forEach((x,i)=>x.classList.toggle('lu',i<n))});
+const taire=()=>{lect.a?.pause();lect={id:'',a:null,att:false};peindreSon()};
+const vuMsg=id=>{if(pref('msgvu')===id||triMsg()[0]?.id!==id)return;pref('msgvu',id);document.querySelector('.neuf1')?.remove()};
+const arretMicro=()=>{if(micro){clearInterval(micro.h);micro.c?.abandonner();micro=null}};
+function peindreBrou(){const z=$('zson');if(!z)return;
+  z.innerHTML=micro?`<div class="enr"><button type="button" class="jouer rec" data-a="finmicro" aria-label="Arrêter l’enregistrement">${pict('stop')}</button><div class="ondes vif" aria-hidden="true">${'<i style="--h:0"></i>'.repeat(40)}</div><b id="tmic">0:00</b></div><p class="mu sm">Parlez. Touchez le carré quand vous avez fini. 2 minutes au plus.</p>`:
+    brou==='att'?'<p class="mu">Préparation du son…</p>':brou?lecteur('brouillon',brou)+`<button type="button" class="lnk" data-a="otson">Effacer cet audio et recommencer</button>`:
+    `<div class="row">${microPossible()?`<button type="button" class="btn2 bmic" data-a="micro">${icS('micro')}Enregistrer ma voix</button>`:''}<button type="button" class="btn2" data-a="choixson">Choisir un audio</button></div>`;peindreSon()}
+async function preparer(b){brou='att';peindreBrou();try{brou=await versMp3(b);sons.brouillon&&URL.revokeObjectURL(sons.brouillon);sons.brouillon=adresse(brou.mp3)}catch(e){brou=null;if($('err'))erreur(raison(e));else toast(raison(e))}peindreBrou()}
 /* ---------- installation sur le téléphone ---------- */
 const UA=navigator.userAgent,IOS=/iphone|ipad|ipod/i.test(UA)||(/macintosh/i.test(UA)&&navigator.maxTouchPoints>1),ANDROID=/android/i.test(UA);
 const installee=()=>matchMedia('(display-mode:standalone)').matches||navigator.standalone===true;
@@ -354,6 +379,7 @@ const trace=o=>`<p class="mu sm">${o.ref?'Référence : '+esc(o.ref)+'. ':''}Enr
 const champRef=v=>`<label>Référence Wave ou Orange Money (facultatif)<input id="f-ref" autocomplete="off" autocapitalize="characters" value="${esc(v)}"></label>`;
 /* une même transaction ne doit pas être comptée deux fois */
 const refPrise=(r,sauf)=>r&&[...X.cot,...X.ops].find(o=>o.ref&&norm(o.ref)===norm(r)&&o.id!==sauf);
+const ligneMsg=m=>`<div class="lm">${corpsMsg(m)}<div class="row sp"><span class="mu sm">${auteur(m)}</span>${peut?`<button type="button" class="lnk ko" data-a="supmsg" data-x="${esc(m.id)}">Supprimer</button>`:!m.audio&&parle()?`<button class="lnk" data-a="liremsg" data-x="${esc(m.id)}">Écouter</button>`:''}</div></div>`;
 const AVION='<svg class="avion" viewBox="0 0 320 92" aria-hidden="true"><path class="tr" d="M14 74C70 84 92 22 140 30s34 48 74 36 34-34 52-38"/><g><path d="M-22 -4L22 -20 6 20-2 4z"/><path class="pli" d="M22 -20L-2 4"/></g></svg>';
 /* chaque fenêtre : {h: html, ok: fonction d'enregistrement, on: réaction à la saisie} */
 const W={
@@ -427,6 +453,13 @@ signature(){let tr=[],img=sgn?.image||'',dessin=false;return{h:tete('Ma signatur
     c.onpointermove=e=>{if(!p)return;const n=q(e),m=[(p[0]+n[0])/2,(p[1]+n[1])/2];x.beginPath();x.moveTo(...(this.d||p));x.quadraticCurveTo(...p,...m);x.stroke();this.d=m;p=n};c.onpointerup=c.onpointercancel=()=>{p=null;this.d=null}},
   async ok(){const s=dessin?await preparerSignature($('pad')):img;if(!s)return erreur('Signez dans le cadre ou choisissez une image.');if(!val('snom'))return erreur('Indiquez le nom à écrire sous la signature.');return faire([{c:'reglages',id:'signature',data:{image:s,nom:val('snom')}}],'Signature enregistrée')}}},
 relance(id){const m=X.mb[id];if(!m)return null;const r=retards(m);const c=act();return W.texte(r.length||reste(m,c)?'Relance':'Message',!r.length&&reste(m,c)?`Bonjour ${m.nom}, la cotisation de ${ml(c)} pour la caisse ${nomC()} est de ${fm(reste(m,c))}. Elle est à régler au plus tard le ${fd(limite(c))}. Merci.${payer()}`:r.length?`Bonjour ${m.nom}, petit rappel pour la caisse ${nomC()} : il reste ${fm(doit(m))} à régler (${listeMois(r)}). Tu peux payer en plusieurs fois si besoin. Merci.${payer()}`:`Bonjour ${m.nom}, tes cotisations à la caisse ${nomC()} sont à jour. Merci.`,m.tel)},
+messages(){const l=triMsg();return{h:tete('Message du mois')+`<p>Tout le monde le verra en haut de l’accueil. Écrivez, enregistrez votre voix, ou faites les deux.</p><label>Votre message<textarea id="f-msg" rows="4" maxlength="1000" placeholder="Bonjour la famille…"></textarea></label><div id="zson"></div><input type="file" id="ficson" accept="audio/*,.opus,.ogg,.m4a,.mp3,.aac" hidden>${E()}<button class="btn">Publier</button><button type="button" class="lnk" data-a="dlg" data-x="recap:${act()}">Résumé des cotisations pour WhatsApp</button>${l.length?`<h3>${pl(l.length,'message publié','messages publiés')}</h3><div>${l.map(ligneMsg).join('')}</div>`:''}`,
+  init(){peindreBrou()},
+  async ok(){const texte=val('msg');if(micro)return erreur('Arrêtez d’abord l’enregistrement.');if(brou==='att')return erreur('Le son est en préparation. Attendez un instant.');if(!texte&&!brou)return erreur('Écrivez un message ou enregistrez votre voix.');const id=nid(),b=brou;
+    try{if(b)await ecrire([{c:'sons',id,data:{mp3:b.mp3}}]);await ecrire([{c:'messages',id,data:{texte,audio:!!b,duree:b?b.duree:0,ondes:b?b.ondes:'',date:auj(),cree:now()}}])}catch(e){return erreur(raison(e))}
+    if(b)sons[id]=sons.brouillon;delete sons.brouillon;brou=null;taire();pref('msgvu',id);ouvert=null;pile=[];ouvrir('msgok');toast('Message publié','','',1);return false}}},
+msgok(){return{v:1,h:tete('Message publié')+AVION+`<p>Il est en haut de l’accueil de tout le monde. L’application ne fait pas sonner les téléphones. Prévenez donc la famille dans le groupe WhatsApp.</p><a class="btn" target="_blank" rel="noopener" href="${wa(`Bonjour la famille. Il y a un nouveau message dans ${nomC()}. Ouvrez l’application pour le lire ou l’écouter :\n${SITE}`)}">Prévenir sur WhatsApp</a>`}},
+tousmsg(){return{v:1,h:tete('Messages')+`<div>${triMsg().map(ligneMsg).join('')||'<p class="mu">Aucun message.</p>'}</div>`,init(){peindreSon()}}},
 recap(i){i=+i;const l=tri(actifs(i)),s=moisStat(i),f=flux(i),non=l.filter(m=>reste(m,i));
   const txt=n=>`*${nomC()}, ${ml(i)}*\nCotisations : ${fm(s.ver)} sur ${fm(s.du)} (${pc(s.util,s.du)})\nÀ jour : ${s.ok} membres sur ${s.n}\n${l.filter(m=>!reste(m,i)).map(m=>'- '+m.nom).join('\n')}${n&&non.length?`\nEn attente :\n${non.map(m=>`- ${m.nom} (${fm(reste(m,i))})`).join('\n')}`:''}${non.length&&!depasse(i)?`\nDate limite : ${fd(limite(i))}`:''}\nDépenses du mois : ${fm(f.dep)}\nSolde de la caisse au ${fd(auj())} : ${fm(solde())}`.replace(/\n\n/g,'\n')+(non.length?payer():'');
   const w=W.texte('Message pour la famille',txt(false));w.h=w.h.replace('<!--opt-->','<label class="ck"><input type="checkbox" id="f-noms">Citer les membres en attente</label>');w.on=()=>{const t=txt($('f-noms').checked);$('txt').textContent=t;$('wa').href='https://wa.me/?text='+encodeURIComponent(t)};return w},
@@ -513,7 +546,7 @@ let pile=[],ferm=0;
 const TRANS=/^(bureau|listeb|accmod.*|payer.*|fiche(:[HF])?)$/; // formulaires terminés : on n'y revient pas
 const saisie=()=>ouvert?.w.v?null:[...$('dlg').querySelectorAll('input[id],select[id],textarea[id]')].filter(e=>!/file|password/.test(e.type)).map(e=>[e.id,/radio|checkbox/.test(e.type)?e.checked:e.value]);
 function ouvrir(x,vals){if(fini)indexer();const[k,...a]=x.split(':'),w=W[k]?.(...a);if(!w)return toast('Cet élément n’existe plus');montrer(w,x,vals)}
-function montrer(w,x,vals,sens){const d=$('dlg'),vu=d.open&&ouvert;clearTimeout(ferm);d.classList.remove('part');if(!vu)pile=[];
+function montrer(w,x,vals,sens){arretMicro();const d=$('dlg'),vu=d.open&&ouvert;clearTimeout(ferm);d.classList.remove('part');if(!vu)pile=[];
   let haut=0;if(vu&&!sens){const p=pile.findIndex(o=>o.x===x);
     if(!w.c&&x===ouvert.x){sens='ici';haut=d.scrollTop}
     else if(!w.c&&p>=0){haut=pile[p].haut;pile.length=p;sens='recule'}
@@ -530,7 +563,7 @@ function reculer(){if(fini)indexer();while(pile.length){const p=pile.pop(),[k,..
 /* les lignes qui changent de place glissent au lieu de sauter */
 const cle=e=>e.querySelector('[data-x]')?.dataset.x,places=z=>{if(calme)return null;const m=new Map;for(const e of z.querySelectorAll('.li')){const b=e.getBoundingClientRect(),k=cle(e);if(k&&b.bottom>0&&b.top<innerHeight&&!m.has(k))m.set(k,b.top)}return m};
 function bouger(z,m){if(!m?.size)return;for(const e of z.querySelectorAll('.li')){const b=e.getBoundingClientRect();if(b.top>innerHeight||b.bottom<0)continue;const a=m.get(cle(e));if(a===undefined)e.animate([{opacity:0,transform:'translateY(14px) scale(.97)'},{}],{duration:320,easing:'cubic-bezier(.2,.8,.3,1)'});else if(Math.abs(a-b.top)>2)e.animate([{transform:`translateY(${a-b.top}px)`},{}],{duration:380,easing:'cubic-bezier(.2,.8,.3,1)'})}}
-$('dlg').addEventListener('close',()=>{if($('dlg').open)return;ouvert=null;pile=[];if(fini)teinte(D.reglages.couleur||'bleu');document.body.append(TE)});
+$('dlg').addEventListener('close',()=>{if($('dlg').open)return;arretMicro();if(lect.id==='brouillon')taire();ouvert=null;pile=[];if(fini)teinte(D.reglages.couleur||'bleu');document.body.append(TE)});
 $('dlg').addEventListener('cancel',e=>{e.preventDefault();reculer()});
 $('dlg').addEventListener('click',e=>{if(e.target===$('dlg'))reculer()});
 $('dlg').addEventListener('input',e=>{if(/^f-(montant|th|tf)$/.test(e.target.id)&&e.target.selectionStart===e.target.value.length){const n=num(e.target.value);e.target.value=n?fn(n):''}if($('err'))$('err').hidden=true;ouvert?.w.on?.(e)});
@@ -543,6 +576,18 @@ async installer(){const p=window.invite;if(!p)return ouvrir('installer');window.
 pasinst(){pref('pasinst','1');rendre()},
 cestmoi(x){pref('moi',x);fermer();rendre();scrollTo(0,0)},
 sfiltre(x){st.sf=st.sf===x?'':x;rendre()},
+async jouer(id){const m=id==='brouillon'?brou:msgs.find(x=>x.id===id);if(!m)return;if(lect.id===id&&lect.a){lect.a.paused?lect.a.play().catch(()=>{}):lect.a.pause();return peindreSon()}
+  lect.a?.pause();if(parle())speechSynthesis.cancel();const a=new Audio();lect={id,a,att:true};peindreSon();
+  /* iPhone : la lecture doit partir de l'appui, même si le son arrive un peu après */
+  if(!sons[id]){a.muted=true;a.src=MUET;a.play().catch(()=>{});try{const d=await lireDoc('sons/'+id);if(!d?.mp3)throw{code:'not-found'};sons[id]=adresse(d.mp3)}catch(e){if(lect.a===a)taire();return toast(raison(e))}if(lect.a!==a)return;a.pause();a.muted=false}
+  a.src=sons[id];a.ontimeupdate=a.onplay=a.onpause=peindreSon;a.onended=()=>{a.currentTime=0;peindreSon()};lect.att=false;try{await a.play();vuMsg(id)}catch{toast('Touchez encore le bouton pour écouter')}peindreSon()},
+liremsg(id){const m=msgs.find(x=>x.id===id);if(!m)return;const y=speechSynthesis;if(y.speaking||y.pending)return y.cancel();taire();const u=new SpeechSynthesisUtterance(m.texte);u.lang='fr-FR';u.rate=.9;const v=y.getVoices().find(z=>/^fr/i.test(z.lang));if(v)u.voice=v;y.speak(u);vuMsg(id)},
+async micro(){if(micro)return;taire();$('err').hidden=true;micro={t:0};const dem=micro;try{const c=await ouvrirMicro(v=>{const z=document.querySelectorAll('.ondes.vif i');if(!z.length)return;for(let i=0;i<39;i++)z[i].style.setProperty('--h',z[i+1].style.getPropertyValue('--h'));z[39].style.setProperty('--h',(v*9).toFixed(1))});if(micro!==dem)return c.abandonner();const t0=Date.now();micro={c,h:setInterval(()=>{const s=(Date.now()-t0)/1000;if($('tmic'))$('tmic').textContent=mmss(s);if(s>=MAX)A.finmicro()},250)};peindreBrou()}
+  catch(e){micro=null;peindreBrou();erreur(e?.name==='NotAllowedError'?'Le micro est refusé. Autorisez-le dans les réglages du téléphone, puis réessayez.':'Le micro ne répond pas. Vous pouvez choisir un audio déjà enregistré.')}},
+async finmicro(){const m=micro;if(!m?.c)return;clearInterval(m.h);micro=null;brou='att';peindreBrou();preparer(await m.c.arreter())},
+choixson(){$('ficson').click()},otson(){taire();brou=null;peindreBrou()},
+supmsg(id){montrer(W.confirmer('Supprimer le message','Plus personne ne pourra le lire ni l’écouter.','Supprimer','supmsgok',id),'')},
+async supmsgok(id){const m=msgs.find(x=>x.id===id);if(lect.id===id)taire();if(await faire([{c:'messages',id,op:'del'},...(m?.audio?[{c:'sons',id,op:'del'}]:[])],'Message supprimé')){msgs=msgs.filter(x=>x.id!==id);reculer();rendre()}},
 ecouter(){const y=speechSynthesis,b=()=>{const e=$('becoute');if(e)e.innerHTML=`<span>${pict(y.speaking||y.pending?'stop':'son')}</span>${y.speaking||y.pending?'Arrêter':'Écouter'}`};if(y.speaking||y.pending){y.cancel();return setTimeout(b,60)}const u=new SpeechSynthesisUtterance(phrase());u.lang='fr-FR';u.rate=.9;const v=y.getVoices().find(z=>/^fr/i.test(z.lang));if(v)u.voice=v;u.onstart=b;u.onend=u.onerror=()=>setTimeout(b,60);y.speak(u);b()},
 versmois(x){const[id,i]=x.split(':');fermer();st.m=+i;st.f='tous';st.q=X.mb[id].nom;A.vue('cotisations')},toutvoir(){st.fo='tout';A.vue('depenses')},
 vue(x){const o=VUES.map(v=>v[0]),d=Math.sign(o.indexOf(x)-o.indexOf(st.v));if(x!==st.v)history.pushState(null,'',location.pathname+'#'+x);$('app').style.setProperty('--dx',d*46+'px');st.v=x;st.plus=60;rendre();scrollTo(0,0);entree()},
@@ -601,7 +646,7 @@ async mretok(id){const a=acces.find(x=>x.uid===id);if(a)await supprimerAcces(a.i
 sortir(){fermer();deconnecter()},
 async restok(){const f=A.f;if(!f)return;const t=[];for(const c of['membres','cotisations','operations'])for(const{id,...data}of f[c])t.push({c,id,data});if(f.reglages&&Object.keys(f.reglages).length)t.push({c:'reglages',id:'general',data:{nom:f.reglages.nom||NOM,limite:f.reglages.limite||10,couleur:f.reglages.couleur||'bleu',tarifs:f.reglages.tarifs||[],wave:f.reglages.wave||'',om:f.reglages.om||'',titulaire:f.reglages.titulaire||'',ziar:f.reglages.ziar||{date:'',lieu:''}}});toast('Restauration en cours…');if(await faire(t,'Sauvegarde restaurée'))fermer()}
 };
-$('dlg').addEventListener('change',async e=>{if(e.target.id==='ficsig'&&e.target.files[0])return ouvert.w.fichier(e.target.files[0]);if(e.target.id!=='fic')return;try{const f=JSON.parse(await e.target.files[0].text());if(f.format!=='caisse-familiale-1'||!['membres','cotisations','operations'].every(c=>Array.isArray(f[c])&&f[c].every(x=>/^[\w.~:@+-]+$/.test(x.id))))throw 0;A.f=f;montrer(W.confirmer('Restaurer la sauvegarde',`Le fichier contient ${pl(f.membres.length,'membre')}, ${pl(f.cotisations.length,'cotisation')} et ${pl(f.operations.length,'opération')}. Les éléments identiques seront remplacés, les autres seront conservés.`,'Restaurer','restok',''),'reglages')}catch{toast('Ce fichier n’est pas une sauvegarde de la caisse')}});
+$('dlg').addEventListener('change',async e=>{if(e.target.id==='ficson'){const f=e.target.files[0];if(f){if(f.size>3e7)return erreur('Ce fichier est trop lourd.');preparer(f)}return}if(e.target.id==='ficsig'&&e.target.files[0])return ouvert.w.fichier(e.target.files[0]);if(e.target.id!=='fic')return;try{const f=JSON.parse(await e.target.files[0].text());if(f.format!=='caisse-familiale-1'||!['membres','cotisations','operations'].every(c=>Array.isArray(f[c])&&f[c].every(x=>/^[\w.~:@+-]+$/.test(x.id))))throw 0;A.f=f;montrer(W.confirmer('Restaurer la sauvegarde',`Le fichier contient ${pl(f.membres.length,'membre')}, ${pl(f.cotisations.length,'cotisation')} et ${pl(f.operations.length,'opération')}. Les éléments identiques seront remplacés, les autres seront conservés.`,'Restaurer','restok',''),'reglages')}catch{toast('Ce fichier n’est pas une sauvegarde de la caisse')}});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b){A[b.dataset.a]?.(b.dataset.x)}});
 $('app').addEventListener('input',e=>{if(e.target.id==='q'){st.q=e.target.value;rendre()}if(e.target.id==='qo'){st.qo=e.target.value;st.plus=60;rendre()}});
 
@@ -651,6 +696,7 @@ function rendre(){
   const f=document.activeElement,id=f?.id,p=f?.selectionStart,sc=[...document.querySelectorAll('#app .chips,#app .scroll')].map(x=>x.scrollLeft);
   if(st.v!=='accueil')$('hero').innerHTML='';if(parle()&&speechSynthesis.speaking)speechSynthesis.cancel();
   $('app').innerHTML=(panne?`<p class="err" style="margin-bottom:20px">${panne}</p>`:'')+V[st.v]();
+  peindreSon();{const c=document.querySelector('.msg');if(c&&!c.querySelector('[data-son]'))setTimeout(()=>{if(document.contains(c)&&!document.hidden)vuMsg(c.dataset.msg)},8000)}
   if(ong!==st.v+simple()){ong=st.v+simple();glisser()}
   document.querySelectorAll('#app .chips,#app .scroll').forEach((x,k)=>{if(sc[k])x.scrollLeft=sc[k]});
   /* la fiche ouverte suit les données : elle se met à jour, ou se ferme si le membre n'existe plus */
@@ -686,12 +732,13 @@ $('fporte').addEventListener('submit',async e=>{e.preventDefault();const b=e.tar
 
 /* ---------- données de la session ---------- */
 let arrets=[],arretC=null,arretA=null,uid=null,enInscription=false;
-function vider(){arrets.forEach(f=>f());arrets=[];arretC?.();arretC=null;arretA?.();arretA=null;acces=[];moi=null;uid=null;peut=false;fini=false;panne='';comptes=[];tousComptes=[];sgn=null;priv=null;mbrut=[];bur=null;ecritB='';pretB.a=pretB.c=0;for(const k in charge)delete charge[k];D.membres=[];D.cotisations=[];D.operations=[];D.reglages={};fermer();vuSolde=0;$('app').innerHTML='<div class="sk" aria-label="Chargement">'+'<i></i>'.repeat(7)+'</div>';$('hero').innerHTML=''}
+function vider(){arrets.forEach(f=>f());arrets=[];arretC?.();arretC=null;arretA?.();arretA=null;acces=[];moi=null;uid=null;peut=false;fini=false;panne='';comptes=[];tousComptes=[];sgn=null;priv=null;mbrut=[];msgs=[];brou=null;arretMicro();taire();for(const k in sons)delete sons[k];bur=null;ecritB='';pretB.a=pretB.c=0;for(const k in charge)delete charge[k];D.membres=[];D.cotisations=[];D.operations=[];D.reglages={};fermer();vuSolde=0;$('app').innerHTML='<div class="sk" aria-label="Chargement">'+'<i></i>'.repeat(7)+'</div>';$('hero').innerHTML=''}
 function charger(){
   const pret=k=>{charge[k]=1;if(!fini&&['membres','cotisations','operations','reglages'].every(c=>charge[c])){fini=true;rendre();pretAVoir();bienvenue();ranger()}else bientot()};
   const ko=e=>{if(!uid)return;panne=e?.code==='permission-denied'?'Votre accès a changé. Rechargez la page.':'Une partie des données est inaccessible. Rechargez la page pour réessayer.';if(fini)rendre();else $('app').innerHTML=`<p class="err">${panne}</p>`;pretAVoir();cacher()};
   if(fam())charge.operations=1;
   for(const c of fam()?['membres','cotisations']:['membres','cotisations','operations'])arrets.push(suivreCollection(c,l=>{if(c==='membres'){mbrut=l;fusion()}else D[c]=l;pret(c);if(c==='membres')ranger()},ko));
+  arrets.push(suivreCollection('messages',l=>{msgs=l;if(fini)bientot()},()=>{}));
   if(!fam())arrets.push(suivreCollection('prive',l=>{priv=Object.fromEntries(l.map(x=>[x.id,x]));fusion();if(fini)bientot();ranger()},()=>{}));
   if(peut)arrets.push(suivreDoc('reglages/signature',d=>{sgn=d},()=>{}));
   arrets.push(suivreDoc('reglages/bureau',d=>{bur=d||{};suivreBureau();if(fini&&st.v==='bureau')bientot()},()=>{}));
