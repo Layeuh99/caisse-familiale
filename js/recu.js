@@ -1,4 +1,5 @@
-// Reçus en PDF (jsPDF, chargé seulement quand on en a besoin).
+// Reçus en image JPEG et en PDF (jsPDF, chargé seulement quand on en a besoin).
+// Les deux sortent de la même mise en page : dessiner().
 const U = ["", "un", "deux", "trois", "quatre", "cinq", "six", "sept", "huit", "neuf", "dix", "onze", "douze", "treize", "quatorze", "quinze", "seize", "dix-sept", "dix-huit", "dix-neuf"];
 const DZ = ["", "", "vingt", "trente", "quarante", "cinquante", "soixante", "soixante", "quatre-vingt", "quatre-vingt"];
 function centaine(n, final) {
@@ -44,9 +45,9 @@ const image = () => (portrait ??= fetch("icons/portrait.png").then((r) => r.blob
 // Tampon rond « PAYÉ », dessiné à l'encre de la couleur de l'application.
 export async function tampon({ caisse, date, couleur }) {
   try { await Promise.all([700, 900].map((g) => document.fonts.load(`${g} 40px Figtree`, "PAYÉ"))); } catch { /* police de secours */ }
-  const c = document.createElement("canvas"); c.width = c.height = 720;
+  const c = document.createElement("canvas"); c.width = c.height = 420;
   const x = c.getContext("2d"), ton = `rgb(${TEINTES[couleur] || TEINTES.bleu})`;
-  x.scale(720 / 260, 720 / 260); x.translate(130, 130); x.rotate(-Math.PI / 18);
+  x.scale(420 / 260, 420 / 260); x.translate(130, 130); x.rotate(-Math.PI / 18);
   x.strokeStyle = x.fillStyle = ton; x.textAlign = "center"; x.textBaseline = "alphabetic";
   const police = (g, t) => { x.font = `${g} ${t}px Figtree, Arial, sans-serif`; };
   const rond = (r, l, a = 0, b = 2 * Math.PI) => { x.lineWidth = l; x.beginPath(); x.arc(0, 0, r, a, b); x.stroke(); };
@@ -71,14 +72,11 @@ export async function tampon({ caisse, date, couleur }) {
   return c.toDataURL("image/png");
 }
 
-// r : { caisse, titre, numero, champs: [[nom, valeur]], tableau: [[a, b, c]], entetes, total, lettres, note, etabli, signature, signataire, tampon }
-export async function pdfRecu(r) {
-  const [tete, cachet] = await Promise.all([image(), r.tampon, charger()]);
+// r : { caisse, titre, numero, champs: [[nom, valeur]], tableau: [[a, b, c]], entetes, total, lettres, note, etabli, signature, signataire, role, tampon }
+function dessiner(d, r, { tete, cachet, signature }) {
   const TON = TEINTES[r.couleur] || TEINTES.bleu;
-  const d = new window.jspdf.jsPDF({ unit: "mm", format: "a5", compress: true });
   const G = 14, D = 134;
   const t = (x, a, b, o = {}) => { d.setFont("helvetica", o.gras ? "bold" : o.ital ? "italic" : "normal"); d.setFontSize(o.t || 10.5); d.setTextColor(...(o.c || NOIR)); d.text(net(x), a, b, { align: o.a || "left", maxWidth: o.m }); };
-  d.setProperties({ title: net(`${r.titre} ${r.numero}`), author: net(r.caisse) });
   d.setFillColor(...TON); d.rect(0, 0, 148, 36, "F");
   if (tete) {
     d.setFillColor(255, 255, 255); d.circle(G + 11, 18, 11.8, "F");
@@ -117,16 +115,73 @@ export async function pdfRecu(r) {
 
   const s = Math.min(160, Math.max(y + 6, 158));
   t(`Établi le ${r.etabli}`, G, s + 4, { t: 9.5, c: GRIS });
-  t("Le responsable de la caisse", D, s + 4, { t: 9.5, a: "right", c: GRIS });
+  t(r.role || "Le responsable de la caisse", D, s + 4, { t: 9.5, a: "right", c: GRIS });
   if (cachet) d.addImage(cachet, "PNG", 47.6, Math.min(154, Math.max(y + 3, s - 18)), 42, 42, "tampon", "MEDIUM");
-  if (r.signature) {
-    const p = d.getImageProperties(r.signature), h = Math.min(22, (46 * p.height) / p.width), w = (h * p.width) / p.height;
-    d.addImage(r.signature, "PNG", D - w, s + 6.5, w, h, "sig", "MEDIUM");
+  if (signature) {
+    const p = d.getImageProperties(signature), h = Math.min(22, (46 * p.height) / p.width), w = (h * p.width) / p.height;
+    d.addImage(signature, "PNG", D - w, s + 6.5, w, h, "sig", "MEDIUM");
   }
   t(r.signataire || "", D, s + 33.5, { t: 10, gras: 1, a: "right" });
   d.setDrawColor(...TON); d.setLineWidth(0.6); d.line(G, 199, D, 199);
   t(`${r.caisse}, reçu n° ${r.numero}`, 74, 203.5, { t: 8, a: "center", c: GRIS });
+}
+
+export async function pdfRecu(r) {
+  const [tete, cachet, signature] = await Promise.all([image(), r.tampon, r.signature && reduire(r.signature, 420), charger()]);
+  const d = new window.jspdf.jsPDF({ unit: "mm", format: "a5", compress: true });
+  d.setProperties({ title: net(`${r.titre} ${r.numero}`), author: net(r.caisse) });
+  dessiner(d, r, { tete, cachet, signature });
   return d.output("blob");
+}
+
+const lire = async (src) => { const i = new Image(); i.src = src; await i.decode(); return i; };
+async function reduire(src, max) {
+  const i = await lire(src), e = max / Math.max(i.width, i.height);
+  if (e >= 1) return src;
+  const c = document.createElement("canvas"); c.width = Math.round(i.width * e); c.height = Math.round(i.height * e);
+  const x = c.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(i, 0, 0, c.width, c.height);
+  return c.toDataURL("image/png");
+}
+
+// Une toile qui répond aux mêmes ordres que jsPDF, en millimètres.
+function toile(larg, vues) {
+  const c = document.createElement("canvas"), PT = 25.4 / 72;
+  c.width = larg; c.height = Math.round((larg * 210) / 148);
+  const x = c.getContext("2d"); x.imageSmoothingQuality = "high";
+  x.fillStyle = "#fff"; x.fillRect(0, 0, c.width, c.height); x.scale(larg / 148, larg / 148);
+  let style = "normal", taille = 10, encre = "", fond = "", trait = "";
+  // Dessin des lettres à grande échelle : certains navigateurs arrondissent les petites tailles.
+  const Z = 0.05, police = () => { x.font = `${style === "italic" ? "italic 400" : style === "bold" ? 700 : 400} ${(taille * PT) / Z}px Figtree, Arial, sans-serif`; };
+  const large = (t) => { police(); return x.measureText(t).width * Z; };
+  const couper = (t, max) => String(t).split("\n").flatMap((l) => {
+    const r = [""];
+    for (const m of l.split(" ")) { const e = r[r.length - 1], n = e ? `${e} ${m}` : m; if (e && large(n) > max) r.push(m); else r[r.length - 1] = n; }
+    return r;
+  });
+  return {
+    c, setFont: (_, s) => { style = s; }, setFontSize: (t) => { taille = t; },
+    setTextColor: (...k) => { encre = `rgb(${k})`; }, setFillColor: (...k) => { fond = `rgb(${k})`; }, setDrawColor: (...k) => { trait = `rgb(${k})`; }, setLineWidth: (l) => { x.lineWidth = l; },
+    splitTextToSize: couper,
+    text(t, a, b, o = {}) {
+      const l = (Array.isArray(t) ? t : [t]).flatMap((u) => (o.maxWidth ? couper(u, o.maxWidth) : [u]));
+      police(); x.fillStyle = encre; x.textAlign = o.align || "left";
+      l.forEach((u, i) => { x.save(); x.translate(a, b + i * taille * PT * 1.15); x.scale(Z, Z); x.fillText(u, 0, 0); x.restore(); });
+    },
+    rect: (a, b, w, h) => { x.fillStyle = fond; x.fillRect(a, b, w, h); },
+    circle: (a, b, r) => { x.fillStyle = fond; x.beginPath(); x.arc(a, b, r, 0, 7); x.fill(); },
+    roundedRect: (a, b, w, h, r) => { x.fillStyle = fond; x.beginPath(); x.moveTo(a + r, b); x.arcTo(a + w, b, a + w, b + h, r); x.arcTo(a + w, b + h, a, b + h, r); x.arcTo(a, b + h, a, b, r); x.arcTo(a, b, a + w, b, r); x.fill(); },
+    line: (a, b, e, f) => { x.strokeStyle = trait; x.beginPath(); x.moveTo(a, b); x.lineTo(e, f); x.stroke(); },
+    getImageProperties: (s) => vues.get(s), addImage: (s, _, a, b, w, h) => x.drawImage(vues.get(s), a, b, w, h),
+  };
+}
+
+// Reçu en image, léger, pour WhatsApp. type : "image/jpeg" ou "image/png".
+export async function imageRecu(r, type = "image/jpeg") {
+  const [tete, cachet] = await Promise.all([image(), r.tampon, ...[400, 700].map((g) => document.fonts.load(`${g} 40px Figtree`, "Reçu").catch(() => 0))]);
+  const vues = new Map(await Promise.all([tete, cachet, r.signature].filter(Boolean).map(async (s) => [s, await lire(s)])));
+  const d = toile(1080, vues);
+  dessiner(d, r, { tete, cachet, signature: r.signature });
+  return new Promise((ok, non) => d.c.toBlob((b) => (b ? ok(b) : non(new Error("image"))), type, 0.72));
 }
 
 // Image de signature : fond blanc rendu transparent, bords coupés.
