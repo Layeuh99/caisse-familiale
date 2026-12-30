@@ -113,6 +113,19 @@ service cloud.firestore {
             && n().image.matches('data:image/png;base64,[A-Za-z0-9+/=]+') && texte('nom', 100)))));
     }
 
+    // Signature d'un trésorier, rangée sous son compte. Chacun met la sienne ;
+    // le responsable peut ajouter ou retirer celle d'un autre.
+    match /signatures/{uid} {
+      allow read: if remplit();
+      allow create, update: if remplit() && (request.auth.uid == uid || (responsable() && exists(chemin(uid))))
+        && n().keys().hasOnly(['image', 'nom', 'par', 'parNom', 'srv'])
+        && n().image is string && n().image.size() < 300000
+        && n().image.matches('data:image/png;base64,[A-Za-z0-9+/=]+')
+        && texte('nom', 100) && n().srv == request.time
+        && n().par == request.auth.uid && n().parNom == fiche().nom;
+      allow delete: if responsable() || (remplit() && request.auth.uid == uid);
+    }
+
     match /comptes/{uid} {
       function identite() {
         return n().keys().hasOnly(['nom', 'email', 'role', 'actif', 'creeLe', 'creePar', 'acces'])

@@ -31,7 +31,7 @@ La couleur de base est le bleu ; le responsable peut en choisir une autre dans l
 
 ## Reçus
 
-Chaque paiement donne un reçu PDF : montant en chiffres et en lettres, mois réglés, moyen, référence et signature du responsable. La signature est enregistrée dans la base (`reglages/signature`), jamais dans ce dépôt. Quand tous les mois du reçu sont réglés, un tampon « PAYÉ » avec la date du paiement est ajouté.
+Chaque paiement donne un reçu en image JPEG (environ 100 Ko, pour WhatsApp) et en PDF : montant en chiffres et en lettres, mois réglés, moyen, référence et signature de la personne qui a encaissé. Les signatures sont enregistrées dans la base (`reglages/signature` pour le responsable, `signatures` pour les autres trésoriers), jamais dans ce dépôt. Quand tous les mois du reçu sont réglés, un tampon « PAYÉ » avec la date du paiement est ajouté.
 
 ## Paiements Wave et Orange Money
 
