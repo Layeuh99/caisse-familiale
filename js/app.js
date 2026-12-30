@@ -38,7 +38,7 @@ const pref=(k,v)=>{try{if(v===undefined)return localStorage.getItem('caisse.'+k)
 
 /* ---------- données ---------- */
 const D={membres:[],cotisations:[],operations:[],reglages:{}};
-const charge={};let sgn=null,sigs={},bur=null; // bureau : {liste:[{nom,poste}], fixe:[{u,poste} ou {nom,poste} pour un groupe]}
+const charge={};let dem=null,dems=[];/* demandes d'ajout à la liste : la mienne, et toutes pour les trésoriers */let sgn=null,sigs={},bur=null; // bureau : {liste:[{nom,poste}], fixe:[{u,poste} ou {nom,poste} pour un groupe]}
 // signatures : celle du responsable (sgn) et celles des autres trésoriers (sigs, par compte), jamais dans le dépôt
 const posteDe=x=>{const n=nomPar(x);return(bur?.fixe||[]).find(f=>f.u===x.par)?.poste||(bur?.liste||[]).find(b=>!b.groupe&&norm(b.nom)===norm(n))?.poste||''};
 // le reçu porte la signature de la personne qui a encaissé
@@ -170,7 +170,7 @@ accueil(){
   <div class="dd"><p>${fam()?'Versé pour '+ml(c):'Solde de la caisse'}</p><div class="sl"><p class="big" id="solde">${sf(vuSolde)}</p>${oeil}</div>${mvt&&!fam()?`<p class="mvt">${mvt}</p>`:''}</div></div>
   <div class="ronds">${simple()?bEcoute()+(fam()?'':rond('messages','Message','<path d="M4 5h16v11H10l-5 4v-4H4z"/>')):(fam()?'':rond('messages','Message du mois','<path d="M4 5h16v11H10l-5 4v-4H4z"/>'))+(rond('ziar','Ziar','<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>'))}</div></div></div>`;coudre();
   compter();
-  if(!D.membres.length)return vide();
+  if(!D.membres.length)return carteDemandes()+vide();
   if(simple())return carteMsg()+carteInstal()+vueSimple();
   const ret=tri(D.membres).map(m=>({m,r:retards(m)})).filter(x=>x.r.length).sort((x,y)=>doit(y.m)-doit(x.m)),dette=S(ret,x=>doit(x.m)),av=S(X.cot.filter(x=>mi(x.mois)>c),x=>x.montant);
   const j=Math.round((new Date(limite(c)+'T12:00')-new Date(auj()+'T12:00'))/864e5),jl=+limite(c).slice(8);
@@ -178,7 +178,7 @@ accueil(){
   const tu=(x,n,t,k,d,m)=>`<button class="tuile ${k}" data-a="tuile" data-x="${x}"><svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg><b data-n="${n}" data-m="${m||''}">${m?fn(n):fm(n)}</b><span>${t}</span></button>`;
   const der=derniers(4);
   const R=2*Math.PI*52;
-  return carteMsg()+carteInstal()+`<div class="col1"><section class="dm"><div class="row sp"><h2>Derniers paiements</h2>${fam()?'':'<button class="voir" data-a="toutvoir">Tout voir</button>'}</div>${der.map(ligneP).join('')||'<p class="mu">Rien d’enregistré pour l’instant.</p>'}</section>
+  return carteDemandes()+carteMsg()+carteInstal()+`<div class="col1"><section class="dm"><div class="row sp"><h2>Derniers paiements</h2>${fam()?'':'<button class="voir" data-a="toutvoir">Tout voir</button>'}</div>${der.map(ligneP).join('')||'<p class="mu">Rien d’enregistré pour l’instant.</p>'}</section>
   <section class="mois1"><div class="row sp"><h2>${cap(ml(c))}</h2><span class="cd ${j<0?'ko':j<=3?'wa':''}">${j>1?`Encore ${j} jours, limite le ${jl}`:j===1?`Dernier jour demain, le ${jl}`:j===0?'Dernier jour pour payer':`Limite du ${jl} dépassée`}</span></div>
   <div class="tb"><svg class="roue" viewBox="0 0 120 120" role="img" aria-label="${p} % encaissé"><circle cx="60" cy="60" r="52"/><circle class="v" cx="60" cy="60" r="52" stroke-dasharray="${R*p/100} ${R}" style="--R:${R}" ${p?'':'opacity="0"'}/><text x="60" y="64" id="rp" data-n="${p}" data-m="%">${p} %</text><text class="s" x="60" y="82">encaissé</text></svg>
   <div><p><b class="gros" data-n="${s.ver}">${fm(s.ver)}</b></p><p class="mu">sur ${fm(s.du)} attendus</p><p style="margin-top:8px;font-weight:600">${s.du-s.util?`Il reste ${fm(s.du-s.util)} à recevoir`:s.du?'Tout le monde a payé':'Rien n’est attendu'}</p></div></div>
@@ -254,7 +254,7 @@ const PICT={ok:'<path d="M5 12.500l4.500 4.500L19 7.500"/>',ko:'<path d="M7 7l10
 const pict=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${PICT[k]}</svg>`;
 /* vert : payé ; rouge : en retard ; gris : pas encore payé */
 const sig=e=>paye(e)?['ok','ok','Payé']:e==='retard'||e==='partiel'?['ko','ko',e==='partiel'?'Pas tout payé':'Pas payé']:e==='na'?['na','att','Ne cotise pas']:['att','att','Pas encore payé'];
-const lui=()=>{const l=D.membres.filter(m=>!parti(m)),c=pref('moi');return c==='non'?null:l.find(m=>m.id===c)||l.find(m=>norm(m.nom)===norm(moi.nom))||null};
+const lui=()=>{const l=D.membres.filter(m=>!parti(m)),c=pref('moi'),d=dem?.etat==='ok'&&l.find(m=>m.id===dem.membre);return d?d:c==='non'||c==='vu'?null:l.find(m=>m.id===c)||l.find(m=>norm(m.nom)===norm(moi.nom))||null};
 const parle=()=>'speechSynthesis'in window&&typeof SpeechSynthesisUtterance==='function';
 const bEcoute=()=>parle()?`<button data-a="ecouter" id="becoute"><span>${pict('son')}</span>Écouter</button>`:'';
 function phrase(){
@@ -266,12 +266,23 @@ function phrase1(){
   t+=n===l.length?'Tout le monde a payé. Merci. ':depasse(i)?`${l.length-n} n'ont pas payé. La date est dépassée. `:`Il faut payer avant le ${j} ${M[Math.floor(i%12)]}. `;
   if(m&&cotise(m)){const e=etat(m,i),r=retards(m);t+=`${m.nom}, ${paye(e)?'vous avez payé. Merci.':e==='na'?'':`vous devez payer ${reste(m,i)} francs.`}`;if(r.length&&doit(m)!==reste(m,i))t+=` En tout, vous avez ${doit(m)} francs de retard.`}
   return t}
+const carteDem=(k,t,x)=>`<button class="moi f-${k==='att'?'na':k}" data-a="dlg" data-x="demande"><i>${k==='att'?pict('att'):'?'}</i><span><b>${t}</b><small>${x}</small></span></button>`;
+/* pour les trésoriers : qui demande à entrer dans la liste */
+const attente=()=>dems.filter(d=>d.etat==='attente').sort((a,b)=>String(a.cree).localeCompare(String(b.cree)));
+const quiEst=d=>`${d.cat==='F'?'Femme':'Homme'}, ${d.lien==='enfant'?'junior':d.cat==='F'?'petite-fille':'petit-fils'}`;
+function carteDemandes(){const l=peut?attente():[];return l.length?`<section class="arrive"><div><h2>${l.length>1?l.length+' nouveaux membres':'Nouveau membre'}</h2><p>${l.length>1?'Ces personnes demandent':'Cette personne demande'} à entrer dans la liste.</p></div>${l.map(d=>`<div class="li"><button class="t" data-a="dlg" data-x="dmd:${esc(d.id)}"><b>${esc(d.nom)}</b><span class="mu sm">${quiEst(d)}</span></button><button class="btn" data-a="dlg" data-x="dmd:${esc(d.id)}">Vérifier</button></div>`).join('')}</section>`:''}
+/* noms voisins : au moins deux mots en commun */
+const voisins=n=>{const t=x=>norm(x).split(/[^a-z0-9]+/).filter(w=>w.length>1),a=t(n);return D.membres.filter(m=>{const c=t(m.nom).filter(w=>a.includes(w)).length;return c>1||norm(m.nom)===norm(n)}).slice(0,4)};
 function vueSimple(){
   const i=st.m,l=tri(actifs(i)),n=l.filter(m=>paye(etat(m,i))).length,m=lui(),f=st.sf||'',jr=tri(D.membres).filter(x=>!cotise(x)&&!parti(x));
   const face=(x,z)=>{const[c,p,t]=sig(etat(x,i));return`<button class="fa f-${c}" style="--n:${Math.min(z,14)}" data-a="dlg" data-x="membre:${esc(x.id)}"><i aria-hidden="true">${esc(ini(x.nom))}<em>${pict(p)}</em></i><span aria-hidden="true">${esc(court(x))}</span><span class="vh">${esc(x.nom)}, ${t}</span></button>`};
   const gr=()=>{const q=l.filter(x=>!f||(f==='ok')===paye(etat(x,i)));return q.length?`<section><h2>Membres</h2><div class="faces">${q.map(face).join('')}</div></section>`:''};
   let c='';if(m){const e=etat(m,i),[k,p,t]=sig(cotise(m)?e:'na'),r=doit(m);c=`<button class="moi f-${k}" data-a="dlg" data-x="membre:${esc(m.id)}"><i>${pict(p)}</i><span><small>${esc(m.nom)}</small><b>${t}</b>${reste(m,i)&&cotise(m)?`<small>${fm(reste(m,i))}${r>reste(m,i)?`, en tout ${fm(r)}`:''}</small>`:''}</span></button>`}
-  else if(pref('moi')!=='non')c=`<button class="moi f-na" data-a="dlg" data-x="quisuisje"><i>?</i><span><b>Qui êtes-vous ?</b><small>Touchez ici, puis votre nom</small></span></button>`;
+  else if(dem?.etat==='attente')c=carteDem('att','Demande envoyée','Les trésoriers vont la confirmer');
+  else if(dem?.etat==='non')c=carteDem('na','Demande à revoir','Nous n’avons pas pu la confirmer. Touchez ici');
+  else if(pref('moi')==='non')c=carteDem('na','Pas encore dans la liste ?','Touchez ici pour être ajouté');
+  else if(pref('moi')!=='vu')c=`<button class="moi f-na" data-a="dlg" data-x="quisuisje"><i>?</i><span><b>Qui êtes-vous ?</b><small>Touchez ici, puis votre nom</small></span></button>`;
+  if(m&&dem?.etat==='ok'&&pref('bienvu')!==dem.membre)c=`<section class="arrive"><div><h2>Bienvenue dans la famille, ${esc(m.nom.split(' ')[0])}</h2><p>Votre nom est dans la liste. Vos cotisations s’affichent ici.</p></div><button class="btn2" data-a="bienvu" data-x="${esc(dem.membre)}">Merci</button></section>`+c;
   return`${c}<section class="sv"><div class="mois"><button data-a="mois" data-x="-1" aria-label="Mois précédent" ${i<=DEB?'disabled style="opacity:.35"':''}>‹</button><h2>${cap(ml(i))}</h2><button data-a="mois" data-x="1" aria-label="Mois suivant">›</button></div>
   <div class="duo">${[['ok','ok',n,'ont payé'],['non',depasse(i)?'ko':'att',l.length-n,depasse(i)?'n’ont pas payé':'pas encore']].map(([k,p,v,t])=>`<button class="d-${k==='non'&&!depasse(i)?'att':k}" data-a="sfiltre" data-x="${k}" aria-pressed="${f===k}"><i>${pict(p)}</i><b>${v}</b><span>${t}</span></button>`).join('')}</div></section>
   ${carteZiar()}${gr()}${jr.length&&!f?`<section><h2>Juniors</h2><p class="mu sm">Trop jeunes, ils ne cotisent pas encore.</p><div class="faces">${jr.map((x,z)=>`<div class="fa f-jr" style="--n:${z}"><i>${esc(ini(x.nom))}</i><span>${esc(court(x))}</span></div>`).join('')}</div></section>`:''}`}
@@ -400,6 +411,19 @@ liste(){return{h:tete('Coller une liste')+`<p>Une personne par ligne, avec H ou 
   on(){const l=lire(val('liste'));$('apercu').textContent=l.ok.length||l.ko.length?`Reconnus : ${pl(l.ok.length,'membre')}, ${l.ok.filter(x=>x.cat==='H').length} hommes et ${l.ok.filter(x=>x.cat==='F').length} femmes.${l.ko.length?' À corriger : '+l.ko.join(' | '):''}`:''},
   async ok(){const l=lire(val('liste'));if(l.ko.length)return erreur('Lignes à corriger (catégorie manquante ou nom déjà présent) : '+l.ko.join(' | '));if(!l.ok.length)return erreur('La liste est vide.');return faire(l.ok.map(x=>({c:'membres',id:nid(),data:{...x,lien:rad('lien')||'petit',debut:'2027-01',fin:'',note:'',exempt:[],cree:now()}})),'Ajout terminé : '+pl(l.ok.length,'membre'))}}},
 quisuisje(){return{v:1,h:tete('Touchez votre nom')+`<div class="faces">${tri(D.membres).filter(m=>!parti(m)).map(m=>`<button class="fa f-jr" data-a="cestmoi" data-x="${esc(m.id)}"><i>${esc(ini(m.nom))}</i><span>${esc(m.nom)}</span></button>`).join('')}</div><button class="btn2" data-a="cestmoi" data-x="non">Je ne suis pas dans la liste</button>`}},
+demande(){if(!moi||peut)return null;const d=dem&&!(dem.etat==='ok'&&!X.mb[dem.membre])?dem:null;
+  if(d?.etat==='ok')return{v:1,h:tete('Bienvenue')+'<p>Votre nom est déjà dans la liste.</p>'};
+  if(d?.etat==='attente')return{v:1,h:tete('Demande envoyée')+AVION+`<p>Merci ${esc(d.nom.split(' ')[0])}. Les trésoriers vont vérifier, puis votre nom apparaîtra tout seul dans la liste.</p><p>L’application ne fait pas sonner leur téléphone. Vous pouvez les prévenir.</p><a class="btn" target="_blank" rel="noopener" href="${wa(`Bonjour, je viens de demander à entrer dans la liste de ${nomC()}. Je suis ${d.nom}, enfant de ${d.parent}. Vous pouvez vérifier ma demande dans l’application :\n${SITE}`)}">Prévenir sur WhatsApp</a><button class="btn2" data-a="corriger">Corriger ma demande</button>`};
+  return W.demform()},
+demform(){const d=dem||{};return{h:tete('Entrer dans la liste')+`<p>${d.etat==='non'?'Nous n’avons pas pu confirmer votre demande. Vérifiez les informations et renvoyez-la, ou parlez-en à un trésorier.':'Présentez-vous. Les trésoriers vérifient, puis votre nom rejoint la liste.'}</p><label>Nom complet<input id="f-nom" autocomplete="name" maxlength="100" value="${esc(d.nom||(moi.nom===TEMOIN?'':moi.nom))}"></label>${seg('cat',[['H','Homme'],['F','Femme']],d.cat)}${seg('lien',[['petit','Adulte'],['enfant','Junior']],d.lien||'petit')}<p class="mu sm">Un junior est encore trop jeune : il ne cotise pas.</p><label>Fils ou fille de<input id="f-parent" autocomplete="off" maxlength="100" placeholder="Nom du père ou de la mère" value="${esc(d.parent)}"></label><label>Téléphone<input id="f-tel" type="tel" inputmode="tel" autocomplete="tel" maxlength="40" value="${esc(d.tel)}"></label><p class="mu sm">Seuls les trésoriers voient cette demande.</p>${E()}<button class="btn">Envoyer ma demande</button><button type="button" class="lnk" data-a="cestmoi" data-x="vu">Je veux seulement regarder</button>`,
+  async ok(){const nom=val('nom'),cat=rad('cat'),parent=val('parent'),tel=val('tel');if(nom.split(/\s+/).length<2)return erreur('Indiquez votre prénom et votre nom.');if(!cat)return erreur('Choisissez homme ou femme.');if(!parent)return erreur('Indiquez le nom de votre père ou de votre mère.');
+    if(D.membres.some(m=>!parti(m)&&norm(m.nom)===norm(nom)))return erreur('Ce nom est déjà dans la liste. Revenez en arrière et touchez-le.');
+    const data={nom,cat,lien:rad('lien')||'petit',parent,tel,etat:'attente',membre:'',cree:now()};if(!await faire([{c:'demandes',id:uid,data}],''))return false;dem={...data,id:uid};pref('moi','non');rendre();ouvert=null;pile=[];ouvrir('demande');return false}}},
+dmd(id){const d=dems.find(x=>x.id===id);if(!peut||!d)return null;if(d.etat!=='attente')return{v:1,h:tete(d.nom)+'<p>Cette demande est déjà traitée.</p>'};const v=voisins(d.nom),n=act();
+  return{h:tete('Nouveau membre')+`<p>Compte : <b>${esc(d.parNom)}</b></p><p>Fils ou fille de <b>${esc(d.parent)}</b>${d.tel?`<br>Téléphone : <a href="tel:${esc(d.tel.replace(/[^+\d]/g,''))}">${esc(d.tel)}</a>`:''}</p>${v.length?`<div class="note"><p><b>Déjà dans la liste ?</b> Si c’est la même personne, touchez son nom.</p><div class="row" style="margin-top:10px">${v.map(m=>`<button type="button" class="btn2" data-a="relier" data-x="${esc(id)}:${esc(m.id)}">${esc(m.nom)}</button>`).join('')}</div></div>`:''}<label>Nom dans la liste<input id="f-nom" autocomplete="off" maxlength="100" value="${esc(d.nom)}"></label>${seg('cat',[['H','Homme'],['F','Femme']],d.cat)}${segLien(d.lien)}<label>Cotise à partir de${sel('f-debut',optMois(DEB,Math.max(24,n-DEB+12)),ms(n))}</label>${E()}<button class="btn">Accepter</button><button type="button" class="btn2" data-a="dlg" data-x="relie:${esc(id)}">C’est déjà un membre</button><button type="button" class="lnk" data-a="pasconnu" data-x="${esc(id)}">Je ne peux pas confirmer</button>`,
+  async ok(){const nom=val('nom');if(!nom)return erreur('Indiquez le nom.');const i='d'+id;if(D.membres.some(m=>m.id!==i&&norm(m.nom)===norm(nom)))return erreur('Un membre porte déjà ce nom. Touchez son nom si c’est la même personne, sinon ajoutez un surnom.');
+    try{if(!D.membres.some(m=>m.id===i))await ecrire([{c:'membres',id:i,data:{nom,cat:rad('cat'),lien:rad('lien')||'petit',tel:d.tel||'',note:'Fils ou fille de '+d.parent,debut:val('debut'),fin:'',exempt:[],cree:now()}}]);await ecrire([{c:'demandes',id,op:'upd',data:{etat:'ok',membre:i}}])}catch(e){return erreur(raison(e))}toast(nom+' est dans la liste','','',1);return true}}},
+relie(id){const d=dems.find(x=>x.id===id);if(!peut||!d)return null;return{v:1,h:tete('Qui est '+d.nom+' ?')+`<p>Touchez son nom dans la liste.</p><div class="faces">${tri(D.membres).filter(m=>!parti(m)).map(m=>`<button class="fa f-jr" data-a="relier" data-x="${esc(id)}:${esc(m.id)}"><i>${esc(ini(m.nom))}</i><span>${esc(m.nom)}</span></button>`).join('')}</div>`}},
 simplef(id){const m=X.mb[id],a=st.a,r=doit(m),[k,p,t]=sig(cotise(m)?etat(m,st.m):'na');return{v:1,h:tete(m.nom)+`<div class="moi f-${k}"><i>${pict(p)}</i><span><small>${cotise(m)?cap(ml(st.m)):'Junior'}</small><b>${t}</b></span></div>${r?`<div class="moi f-ko"><i>${pict('ko')}</i><span><small>Retard</small><b>${fm(r)}</b></span></div>`:''}${cotise(m)?`<div class="mois"><button data-a="anm" data-x="-1" aria-label="Année précédente">‹</button><h3>${a}</h3><button data-a="anm" data-x="1" aria-label="Année suivante">›</button></div><div class="cals">${M.map((n,z)=>{const[c,q,u]=sig(etat(m,a*12+z));return`<div class="f-${c}" role="img" aria-label="${n}, ${u}"><i>${c==='att'||c==='na'?'':pict(q)}</i>${cap(MC[z])}</div>`}).join('')}</div>`:''}`}},
 installer(){const et=(n,t,d='')=>`<li><b>${n}</b><span>${t}</span>${d?`<svg viewBox="0 0 24 24" aria-hidden="true">${d}</svg>`:''}</li>`,PART='<path d="M12 3v12M8 6.500L12 3l4 3.500M6 11H5v10h14V11h-1"/>',AJ='<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M12 8.500v7M8.500 12h7"/>',TROIS='<path d="M12 5h.01M12 12h.01M12 19h.01"/>',dansapp=/FBAN|FBAV|FB_IAB|Instagram|WhatsApp|; wv\)/i.test(UA),lien=location.host+location.pathname+location.search;
   const c=IOS?`<ol class="et">${dansapp?et(0,'Ouvrez d’abord cette page dans Safari'):''}${et(1,'Touchez Partager',PART)}${et(2,'Touchez « Sur l’écran d’accueil »',AJ)}${et(3,'Touchez « Ajouter »',PICT.ok)}</ol>`:ANDROID?(dansapp?`<p>Il faut ouvrir la page dans Chrome pour l’installer.</p><a class="btn" href="intent://${esc(lien)}#Intent;scheme=https;package=com.android.chrome;end">Ouvrir dans Chrome</a>`:`<ol class="et">${et(1,'Touchez les trois points, en haut à droite',TROIS)}${et(2,'Touchez « Installer l’application » ou « Ajouter à l’écran d’accueil »',PICT.tel)}${et(3,'Touchez « Installer »',PICT.ok)}</ol>`):'<p>Dans Edge ou Chrome, ouvrez le menu du navigateur, puis « Applications » et « Installer ce site en tant qu’application ». Sur téléphone, ouvrez cette page avec Chrome ou Safari.</p>';
@@ -554,8 +578,8 @@ const numero=(d,k)=>String(d).replace(/-/g,'')+'-'+[...String(k)].reduce((h,c)=>
 const nomC=()=>D.reglages.nom||NOM;
 function lire(t){const ok=[],ko=[],vu=new Set(D.membres.map(m=>norm(m.nom)));for(const l of t.split('\n').map(x=>x.trim()).filter(Boolean)){const r=l.match(/^(.+?)[\s,;:\t-]+(homme|femme|h|f)\s*(?:[,;:\t ]+([+\d][\d .]{6,}))?$/i),n=r?.[1].trim();if(!r||vu.has(norm(n))){ko.push(l);continue}vu.add(norm(n));ok.push({nom:n,cat:r[2][0].toUpperCase(),tel:(r[3]||'').trim()})}return{ok,ko}}
 /* Les fenêtres s'empilent : la croix, le fond et le bouton retour du téléphone reculent d'un cran. */
-let pile=[],ferm=0;
-const TRANS=/^(bureau|listeb|accmod.*|payer.*|fiche(:[HF])?)$/; // formulaires terminés : on n'y revient pas
+let pile=[],ferm=0;const fermerTout=()=>{pile=[];fermer()};
+const TRANS=/^(demande|demform|bureau|listeb|accmod.*|payer.*|fiche(:[HF])?)$/; // formulaires terminés : on n'y revient pas
 const saisie=()=>ouvert?.w.v?null:[...$('dlg').querySelectorAll('input[id],select[id],textarea[id]')].filter(e=>!/file|password/.test(e.type)).map(e=>[e.id,/radio|checkbox/.test(e.type)?e.checked:e.value]);
 function ouvrir(x,vals){if(fini)indexer();const[k,...a]=x.split(':'),w=W[k]?.(...a);if(!w)return toast('Cet élément n’existe plus');montrer(w,x,vals)}
 function montrer(w,x,vals,sens){arretMicro();const d=$('dlg'),vu=d.open&&ouvert;clearTimeout(ferm);d.classList.remove('part');if(!vu)pile=[];
@@ -586,7 +610,11 @@ const csvl=l=>'\ufeff'+l.map(r=>r.map(c=>{let s=String(c??'');if(typeof c!=='num
 const A={
 async installer(){const p=window.invite;if(!p)return ouvrir('installer');window.invite=null;try{p.prompt();const c=await p.userChoice;if(c.outcome!=='accepted')window.invite=null}catch{ouvrir('installer')}},
 pasinst(){pref('pasinst','1');rendre()},
-cestmoi(x){pref('moi',x);fermer();rendre();scrollTo(0,0)},
+bienvu(x){pref('bienvu',x);rendre()},corriger(){montrer(W.demform(),'demform','')},
+async relier(x){const[id,m]=x.split(':'),n=X.mb[m]?.nom;if(n&&await faire([{c:'demandes',id,op:'upd',data:{etat:'ok',membre:m}}],'Relié à '+n)){fermerTout();rendre()}},
+pasconnu(id){const d=dems.find(x=>x.id===id);if(d)montrer(W.confirmer('Demande de '+d.nom,'La personne lira que sa demande n’a pas pu être confirmée, et qu’elle peut la corriger ou vous parler.','Envoyer cette réponse','pasconnuok',id),'')},
+async pasconnuok(id){if(await faire([{c:'demandes',id,op:'upd',data:{etat:'non'}}],'Réponse envoyée')){fermerTout();rendre()}},
+cestmoi(x){if(x==='non'){pref('moi',x);rendre();return ouvrir('demande')}pref('moi',x);fermer();rendre();scrollTo(0,0)},
 sfiltre(x){st.sf=st.sf===x?'':x;rendre()},
 async jouer(id){const m=id==='brouillon'?brou:msgs.find(x=>x.id===id);if(!m)return;if(lect.id===id&&lect.a){lect.a.paused?lect.a.play().catch(()=>{}):lect.a.pause();return peindreSon()}
   lect.a?.pause();if(parle())speechSynthesis.cancel();const a=new Audio();lect={id,a,att:true};peindreSon();
@@ -655,7 +683,7 @@ async asup(id){try{await supprimerAcces(id);ouvrir('comptes');toast('Retiré du 
 async relien(id){const a=acces.find(x=>x.uid===id),c=comptes.find(x=>x.id===id);try{const n=await creerAcces([{type:'bureau',nom:a.nom,poste:a.poste,role:c.role,ordre:a.ordre}]);await supprimerAcces(a.id);await modifierCompte(id,{actif:false,supprime:true});setTimeout(()=>{ouvrir('acc:'+n);toast('Ancien accès fermé, nouveau lien prêt')},400)}catch(e){toast(raison(e))}},
 mactif(id){const c=comptes.find(x=>x.id===id);A.mcompte(id,{actif:!c.actif},c.actif?'Compte désactivé':'Compte réactivé')},
 mretirer(id){const c=comptes.find(x=>x.id===id);montrer(W.confirmer('Supprimer '+c.nom,'Cette personne perd l’accès tout de suite'+(acces.some(a=>a.uid===id)?' et quitte la liste du bureau':'')+'. Ce qu’elle a enregistré reste dans la caisse, à son nom. Pour un arrêt provisoire, choisissez plutôt « Désactiver ».','Supprimer','mretok',id),'')},
-async mretok(id){const a=acces.find(x=>x.uid===id);if(a)await supprimerAcces(a.id).catch(()=>{});A.mcompte(id,{actif:false,supprime:true},'Compte supprimé')},
+async mretok(id){const a=acces.find(x=>x.uid===id);if(a)await supprimerAcces(a.id).catch(()=>{});if(dems.some(d=>d.id===id))await ecrire([{c:'demandes',id,op:'del'}]).catch(()=>{});A.mcompte(id,{actif:false,supprime:true},'Compte supprimé')},
 sortir(){fermer();deconnecter()},
 async restok(){const f=A.f;if(!f)return;const t=[];for(const c of['membres','cotisations','operations'])for(const{id,...data}of f[c])t.push({c,id,data});if(f.reglages&&Object.keys(f.reglages).length)t.push({c:'reglages',id:'general',data:{nom:f.reglages.nom||NOM,limite:f.reglages.limite||10,couleur:f.reglages.couleur||'bleu',tarifs:f.reglages.tarifs||[],wave:f.reglages.wave||'',om:f.reglages.om||'',titulaire:f.reglages.titulaire||'',ziar:f.reglages.ziar||{date:'',lieu:''}}});toast('Restauration en cours…');if(await faire(t,'Sauvegarde restaurée'))fermer()}
 };
@@ -745,7 +773,7 @@ $('fporte').addEventListener('submit',async e=>{e.preventDefault();const b=e.tar
 
 /* ---------- données de la session ---------- */
 let arrets=[],arretC=null,arretA=null,uid=null,enInscription=false;
-function vider(){arrets.forEach(f=>f());arrets=[];arretC?.();arretC=null;arretA?.();arretA=null;acces=[];moi=null;uid=null;peut=false;fini=false;panne='';comptes=[];tousComptes=[];sgn=null;sigs={};priv=null;mbrut=[];msgs=[];brou=null;arretMicro();taire();for(const k in sons)delete sons[k];bur=null;ecritB='';pretB.a=pretB.c=0;for(const k in charge)delete charge[k];D.membres=[];D.cotisations=[];D.operations=[];D.reglages={};fermer();vuSolde=0;$('app').innerHTML='<div class="sk" aria-label="Chargement">'+'<i></i>'.repeat(7)+'</div>';$('hero').innerHTML=''}
+function vider(){arrets.forEach(f=>f());arrets=[];arretC?.();arretC=null;arretA?.();arretA=null;acces=[];moi=null;uid=null;peut=false;fini=false;panne='';comptes=[];tousComptes=[];sgn=null;sigs={};dem=null;dems=[];priv=null;mbrut=[];msgs=[];brou=null;arretMicro();taire();for(const k in sons)delete sons[k];bur=null;ecritB='';pretB.a=pretB.c=0;for(const k in charge)delete charge[k];D.membres=[];D.cotisations=[];D.operations=[];D.reglages={};fermer();vuSolde=0;$('app').innerHTML='<div class="sk" aria-label="Chargement">'+'<i></i>'.repeat(7)+'</div>';$('hero').innerHTML=''}
 function charger(){
   const pret=k=>{charge[k]=1;if(!fini&&['membres','cotisations','operations','reglages'].every(c=>charge[c])){fini=true;rendre();pretAVoir();bienvenue();ranger()}else bientot()};
   const ko=e=>{if(!uid)return;panne=e?.code==='permission-denied'?'Votre accès a changé. Rechargez la page.':'Une partie des données est inaccessible. Rechargez la page pour réessayer.';if(fini)rendre();else $('app').innerHTML=`<p class="err">${panne}</p>`;pretAVoir();cacher()};
@@ -753,6 +781,7 @@ function charger(){
   for(const c of fam()?['membres','cotisations']:['membres','cotisations','operations'])arrets.push(suivreCollection(c,l=>{if(c==='membres'){mbrut=l;fusion()}else D[c]=l;pret(c);if(c==='membres')ranger()},ko));
   arrets.push(suivreCollection('messages',l=>{msgs=l;if(fini)bientot()},()=>{}));
   if(!fam())arrets.push(suivreCollection('prive',l=>{priv=Object.fromEntries(l.map(x=>[x.id,x]));fusion();if(fini)bientot();ranger()},()=>{}));
+  if(peut)arrets.push(suivreCollection('demandes',l=>{const n=attente().length;dems=l;if(fini){bientot();if(st.dm!=null&&attente().length>n)toast('Nouveau membre à vérifier')}st.dm=1},()=>{}));else arrets.push(suivreDoc('demandes/'+uid,d=>{const a=dem?.etat;dem=d;if(!fini)return;bientot();if(a==='attente'&&d&&d.etat!==a&&ouvert?.x==='demande'){fermerTout()}},()=>{}));
   if(peut)arrets.push(suivreDoc('reglages/signature',d=>{sgn=d},()=>{}),suivreCollection('signatures',l=>{sigs=Object.fromEntries(l.map(x=>[x.id,x]));document.querySelectorAll('#dlg .li [data-x^="signature:"]').forEach(b=>{const o=!!sigs[b.dataset.x.slice(10)],t=b.nextElementSibling;t.className='tag '+(o?'ok':'partiel');t.textContent=o?'Enregistrée':'À ajouter'})},()=>{}));
   arrets.push(suivreDoc('reglages/bureau',d=>{bur=d||{};suivreBureau();if(fini&&st.v==='bureau')bientot()},()=>{}));
   arrets.push(suivreDoc('reglages/general',d=>{D.reglages=d||{};pret('reglages')},ko));
