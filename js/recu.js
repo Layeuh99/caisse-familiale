@@ -41,9 +41,39 @@ const clair = (c, t) => c.map((v) => Math.round(v + (255 - v) * t));
 let portrait;
 const image = () => (portrait ??= fetch("icons/portrait.png").then((r) => r.blob()).then((b) => new Promise((ok, non) => { const l = new FileReader(); l.onload = () => ok(l.result); l.onerror = non; l.readAsDataURL(b); })).catch(() => { portrait = null; return null; }));
 
-// r : { caisse, titre, numero, champs: [[nom, valeur]], tableau: [[a, b, c]], entetes, total, lettres, note, etabli, signature, signataire }
+// Tampon rond « PAYÉ », dessiné à l'encre de la couleur de l'application.
+export async function tampon({ caisse, date, couleur }) {
+  try { await Promise.all([700, 900].map((g) => document.fonts.load(`${g} 40px Figtree`, "PAYÉ"))); } catch { /* police de secours */ }
+  const c = document.createElement("canvas"); c.width = c.height = 720;
+  const x = c.getContext("2d"), ton = `rgb(${TEINTES[couleur] || TEINTES.bleu})`;
+  x.scale(720 / 260, 720 / 260); x.translate(130, 130); x.rotate(-Math.PI / 18);
+  x.strokeStyle = x.fillStyle = ton; x.textAlign = "center"; x.textBaseline = "alphabetic";
+  const police = (g, t) => { x.font = `${g} ${t}px Figtree, Arial, sans-serif`; };
+  const rond = (r, l, a = 0, b = 2 * Math.PI) => { x.lineWidth = l; x.beginPath(); x.arc(0, 0, r, a, b); x.stroke(); };
+  rond(120, 6); rond(111, 1.8);
+  const a = Math.asin(30 / 82); rond(82, 1.8, Math.PI + a, -a); rond(82, 1.8, a, Math.PI - a);
+  x.lineWidth = 4; for (const y of [-29, 29]) { x.beginPath(); x.moveTo(-90, y); x.lineTo(90, y); x.stroke(); }
+  // texte posé sur le cercle, réduit s'il est trop long
+  const courbe = (texte, r, taille, espace, bas) => {
+    const l = [...texte], larg = () => l.map((k) => x.measureText(k).width + espace);
+    police(800, taille); let w = larg(), tot = w.reduce((m, v) => m + v, 0); const max = r * 2.75;
+    if (tot > max) { police(800, taille * max / tot); espace *= max / tot; w = larg(); tot = w.reduce((m, v) => m + v, 0); }
+    let p = -tot / 2;
+    l.forEach((k, i) => { const g = (p + w[i] / 2) / r; p += w[i]; x.save(); x.rotate(bas ? -g : g); x.fillText(k, 0, bas ? r : -r); x.restore(); });
+  };
+  courbe(caisse.toUpperCase(), 90.5, 17.3, 0.8, false);
+  courbe("CAISSE FAMILIALE", 104, 16.5, 2, true);
+  police(900, 50); [..."PAYÉ"].reduce((p, k) => { const w = x.measureText(k).width; x.fillText(k, p + w / 2, 17); return p + w + 5; }, -([..."PAYÉ"].reduce((m, k) => m + x.measureText(k).width, 15)) / 2);
+  police(700, 18); x.fillText(date, 0, 52);
+  // petits manques d'encre, toujours les mêmes
+  x.globalCompositeOperation = "destination-out"; let g = 7; const h = () => (g = (g * 16807) % 2147483647) / 2147483647;
+  for (let i = 0; i < 3800; i++) { x.globalAlpha = 0.25 + h() * 0.6; x.beginPath(); x.arc(h() * 260 - 130, h() * 260 - 130, 0.25 + h() * 0.6, 0, 7); x.fill(); }
+  return c.toDataURL("image/png");
+}
+
+// r : { caisse, titre, numero, champs: [[nom, valeur]], tableau: [[a, b, c]], entetes, total, lettres, note, etabli, signature, signataire, tampon }
 export async function pdfRecu(r) {
-  const [tete] = await Promise.all([image(), charger()]);
+  const [tete, cachet] = await Promise.all([image(), r.tampon, charger()]);
   const TON = TEINTES[r.couleur] || TEINTES.bleu;
   const d = new window.jspdf.jsPDF({ unit: "mm", format: "a5", compress: true });
   const G = 14, D = 134;
@@ -83,11 +113,12 @@ export async function pdfRecu(r) {
   y += 20;
   t(`Arrêté à la somme de ${r.lettres} francs CFA.`, G, y, { t: 9.5, ital: 1, m: D - G });
   y += 5.5 * d.splitTextToSize(net(`Arrêté à la somme de ${r.lettres} francs CFA.`), D - G).length;
-  if (r.note) t(r.note, G, y, { t: 9.5, m: D - G, c: GRIS });
+  if (r.note) { t(r.note, G, y, { t: 9.5, m: D - G, c: GRIS }); y += 4 * (d.splitTextToSize(net(r.note), D - G).length - 1); }
 
   const s = Math.min(160, Math.max(y + 6, 158));
   t(`Établi le ${r.etabli}`, G, s + 4, { t: 9.5, c: GRIS });
   t("Le responsable de la caisse", D, s + 4, { t: 9.5, a: "right", c: GRIS });
+  if (cachet) d.addImage(cachet, "PNG", 47.6, Math.min(154, Math.max(y + 3, s - 18)), 42, 42, "tampon", "MEDIUM");
   if (r.signature) {
     const p = d.getImageProperties(r.signature), h = Math.min(22, (46 * p.height) / p.width), w = (h * p.width) / p.height;
     d.addImage(r.signature, "PNG", D - w, s + 6.5, w, h, "sig", "MEDIUM");
