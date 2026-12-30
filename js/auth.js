@@ -1,12 +1,13 @@
 import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-app.js";
 import {
-  getAuth, initializeAuth, inMemoryPersistence, signInWithEmailAndPassword, createUserWithEmailAndPassword,
+  getAuth, initializeAuth, inMemoryPersistence, indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence, signInWithEmailAndPassword, createUserWithEmailAndPassword,
   deleteUser, sendPasswordResetEmail, reauthenticateWithCredential, updatePassword, EmailAuthProvider,
   onAuthStateChanged, signOut,
 } from "https://www.gstatic.com/firebasejs/13.5.1/firebase-auth.js";
 import { app } from "./firebase-config.js";
 
-export const auth = app && getAuth(app);
+// Même mémoire de connexion que getAuth, sans le module des fenêtres Google, inutile ici.
+export const auth = app && initializeAuth(app, { persistence: [indexedDBLocalPersistence, browserLocalPersistence, browserSessionPersistence] });
 if (auth) auth.languageCode = "fr"; // langue des mails envoyés par Firebase
 
 // Un nom d'utilisateur devient une adresse technique : Firebase ne connaît que
