@@ -63,7 +63,7 @@ Avec Tomcat démarré : http://localhost:8080/caisse-familiale/
 
 ## Message du mois
 
-Les trésoriers publient un texte, une voix (2 minutes au plus) ou les deux. `js/son.js` convertit l'audio en MP3 léger, rangé dans `sons` ; le texte est dans `messages`.
+Les membres du bureau publient un texte, une voix (2 minutes au plus) ou les deux. `js/son.js` convertit l'audio en MP3 léger, rangé dans `sons` ; le texte est dans `messages`.
 
 ## Sécurité
 
