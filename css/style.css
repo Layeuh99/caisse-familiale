@@ -1,3 +1,5 @@
+@font-face{font-family:Figtree;src:url(../fonts/figtree.woff2) format("woff2");font-weight:300 900;font-display:swap}
+@font-face{font-family:"Familjen Grotesk";src:url(../fonts/familjen-grotesk.woff2) format("woff2");font-weight:400 700;font-display:swap}
 /* p1 et p2 : dégradé des cartes et de l'ouverture ; pf : couleur principale ; pd : la même en mode sombre */
 :root,:root[data-c=bleu],[data-c=bleu]{--p1:#3a6fd8;--p2:#122c6e;--pf:#0f6cb6;--pd:#6b9ffb}
 :root[data-c=vert],[data-c=vert]{--p1:#0f7a55;--p2:#064231;--pf:#0b6b4a;--pd:#46c594}
@@ -271,3 +273,5 @@ body{overflow-x:clip}
 .jouer.rec{background:#c8283c;animation:pulser 1.3s ease-out infinite}@keyframes pulser{from{box-shadow:0 0 0 0 #c8283c88}to{box-shadow:0 0 0 18px #c8283c00}}.ondes.vif i{background:#c8283c;transition:none}.bmic{display:inline-flex;align-items:center;gap:8px}
 .lm{border-top:1px solid var(--ln);padding:10px 0}.lnk.ko{color:var(--ko)}
 .msg .row.sp{flex-wrap:nowrap}.msg h2{font-size:clamp(19px,5.6vw,24px)}
+/* lu par les lecteurs d'écran seulement */
+.vh{position:absolute!important;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}.pieces button,.fa{position:relative}.scroll:focus-visible{outline:3px solid var(--cot);outline-offset:2px}
