@@ -8,7 +8,7 @@ export const ROLES = { responsable: "Responsable", gestionnaire: "Gestionnaire",
 export const DROITS = {
   responsable: "Gère tout : comptes, tarifs, cotisations, dépenses.",
   gestionnaire: "Remplit la caisse : membres, cotisations, dépenses.",
-  lecteur: "Consulte la caisse et le bilan, sans rien modifier.",
+  lecteur: "Consulte la caisse et le bilan, et peut publier le message du mois.",
   famille: "Voit les cotisations de tout le monde, sans rien modifier.",
 };
 const fiche = (uid) => doc(db, "comptes", uid);
