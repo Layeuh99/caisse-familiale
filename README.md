@@ -65,6 +65,10 @@ Avec Tomcat démarré : http://localhost:8080/caisse-familiale/
 
 Les membres du bureau publient un texte, une voix (2 minutes au plus) ou les deux. `js/son.js` convertit l'audio en MP3 léger, rangé dans `sons` ; le texte est dans `messages`.
 
+## Nouveaux membres
+
+Une personne absente de la liste remplit une demande (`demandes`, une par compte). Un trésorier l'accepte, la relie à une fiche existante ou répond qu'il ne peut pas la confirmer. Rien n'entre dans `membres` sans lui.
+
 ## Sécurité
 
 - `firestore.rules` décide de tout : l'application ne fait qu'afficher. À publier dans la console Firebase après chaque changement.

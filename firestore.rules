@@ -127,6 +127,31 @@ service cloud.firestore {
       allow delete: if responsable() || (remplit() && request.auth.uid == uid);
     }
 
+    // Demande d'ajout à la liste, une par compte. Elle ne donne aucun droit :
+    // un trésorier la vérifie, puis crée ou relie la fiche du membre.
+    match /demandes/{uid} {
+      function mienne() {
+        return actif() && request.auth.uid == uid
+          && n().keys().hasOnly(['nom', 'cat', 'lien', 'parent', 'tel', 'etat', 'membre', 'cree', 'par', 'parNom', 'srv'])
+          && n().nom is string && n().nom.size() > 0 && n().nom.size() <= 100
+          && n().cat in ['H', 'F'] && n().lien in ['petit', 'enfant']
+          && n().parent is string && n().parent.size() > 0 && n().parent.size() <= 100
+          && texte('tel', 40) && texte('cree', 40) && n().etat == 'attente' && n().membre == ''
+          && n().srv == request.time && n().par == request.auth.uid && n().parNom == fiche().nom;
+      }
+      function membreExiste(id) { return exists(/databases/$(database)/documents/membres/$(id)); }
+      allow get: if (actif() && request.auth.uid == uid) || remplit();
+      allow list: if remplit();
+      allow create: if mienne();
+      allow update: if (mienne() && (resource.data.etat != 'ok' || !membreExiste(resource.data.membre)))
+        || (remplit() && resource.data.etat == 'attente'
+          && change().hasOnly(['etat', 'membre', 'majPar', 'majNom', 'srv'])
+          && n().srv == request.time && n().majPar == request.auth.uid && n().majNom == fiche().nom
+          && ((n().etat == 'ok' && n().membre is string && membreExiste(n().membre))
+            || (n().etat == 'non' && n().membre == '')));
+      allow delete: if responsable();
+    }
+
     match /comptes/{uid} {
       function identite() {
         return n().keys().hasOnly(['nom', 'email', 'role', 'actif', 'creeLe', 'creePar', 'acces'])
