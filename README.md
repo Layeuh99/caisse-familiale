@@ -70,3 +70,4 @@ Les trésoriers publient un texte, une voix (2 minutes au plus) ou les deux. `js
 - `firestore.rules` décide de tout : l'application ne fait qu'afficher. À publier dans la console Firebase après chaque changement.
 - Le téléphone et la note d'un membre sont dans `prive`, invisible pour les visiteurs de la famille.
 - `index.html` limite les scripts et les connexions (Content-Security-Policy). Si un script intégré change, recalculer son empreinte `sha256`.
+- Les polices sont dans `fonts` (licences dans `fonts/LICENCES.txt`) : rien n'est demandé à Google Fonts.
